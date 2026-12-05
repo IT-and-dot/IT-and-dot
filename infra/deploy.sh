@@ -8,7 +8,7 @@ if [[ ! ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy\ ([0-9a-f]{40})$ ]]; then
   exit 1
 fi
 requested=${BASH_REMATCH[1]}
-if ! IFS= read -rt 15 github_token || [[ ! $github_token =~ ^[A-Za-z0-9_]+$ ]]; then
+if ! IFS= read -rt 15 github_token || [[ ! $github_token =~ ^[[:graph:]]+$ ]]; then
   echo 'Expected a GitHub Actions token on standard input.' >&2
   exit 1
 fi
