@@ -48,6 +48,10 @@ export function ProjectsPage() {
   const [archivedProjects, setArchivedProjects] = useState<Project[] | null>(null);
   const [archiveError, setArchiveError] = useState("");
   const [archiveStatus, setArchiveStatus] = useState("");
+  const [archiveTargetId, setArchiveTargetId] = useState("");
+  const [undo, setUndo] = useState<{ project: Project; previousSelection: string | null; wasSelected: boolean } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [undoError, setUndoError] = useState("");
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [updatingArchive, setUpdatingArchive] = useState(false);
 
@@ -77,6 +81,8 @@ export function ProjectsPage() {
 
   const active = projects?.find((project) => project.id === selectedId);
 
+  const archiveTarget = projects?.find((project) => project.id === archiveTargetId);
+
   function choose(id: string | null) {
     setSelectedId(id);
     selectProject(id);
@@ -102,34 +108,47 @@ export function ProjectsPage() {
   }
 
   function showArchive() {
+    setArchiveTargetId(selectedId ?? projects?.[0]?.id ?? "");
     setConfirmArchive(false);
     setArchiveStatus("");
     void loadArchive();
     archiveDialog.current?.showModal();
   }
 
-  async function updateArchive(project: Project, archived: boolean) {
-    if (updatingArchive || projects === null || archivedProjects === null) return;
+  async function updateArchive(project: Project, archived: boolean, undoing = false) {
+    if (updatingArchive || projects === null) return;
     setUpdatingArchive(true);
     setArchiveError("");
+    setUndoError("");
     setArchiveStatus("");
     try {
       const updated = await setProjectArchived(project.id, archived);
       if (archived) {
         const remaining = projects.filter(({ id }) => id !== project.id);
+        const wasSelected = project.id === selectedId;
+        const nextId = wasSelected ? remaining[0]?.id ?? null : selectedId;
         setProjects(remaining);
-        if (project.id === selectedId) choose(remaining[0]?.id ?? null);
-        setArchivedProjects([updated, ...archivedProjects]);
-        setArchiveStatus("Проект перемещён в архив.");
+        if (wasSelected) choose(nextId);
+        setArchivedProjects((items) => items && [updated, ...items]);
+        setUndo({ project: updated, wasSelected, previousSelection: nextId });
+        setNotice(`Проект «${project.name}» перемещён в архив.`);
+        archiveDialog.current?.close();
       } else {
-        setProjects([updated, ...projects]);
-        setArchivedProjects(archivedProjects.filter(({ id }) => id !== project.id));
-        if (!active) choose(updated.id);
-        setArchiveStatus("Проект восстановлен.");
+        setProjects((items) => [updated, ...(items ?? []).filter(({ id }) => id !== updated.id)]);
+        setArchivedProjects((items) => items?.filter(({ id }) => id !== project.id) ?? null);
+        if (!active || (undoing && undo?.wasSelected && selectedId === undo.previousSelection)) choose(updated.id);
+        if (!archiveTarget) setArchiveTargetId(updated.id);
+        if (undo?.project.id === updated.id) {
+          setUndo(null);
+          setNotice(undoing ? `Проект «${updated.name}» восстановлен.` : "");
+        }
+        if (!undoing) setArchiveStatus(`Проект «${updated.name}» восстановлен.`);
       }
       setConfirmArchive(false);
     } catch {
-      setArchiveError(archived ? "Не удалось архивировать проект." : "Не удалось восстановить проект.");
+      const message = archived ? "Не удалось архивировать проект." : "Не удалось восстановить проект.";
+      if (undoing) setUndoError(message);
+      else setArchiveError(message);
     } finally {
       setUpdatingArchive(false);
     }
@@ -174,7 +193,7 @@ export function ProjectsPage() {
               <span>Текущий проект</span>
               <span className="select-field">
                 <Icon name="folder" />
-                <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
+                <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length || updatingArchive}
                   onChange={(event) => choose(event.target.value)}>
                   {!projects?.length && <option value="">Выберите проект</option>}
                   {projects?.map((project) => (
@@ -184,12 +203,12 @@ export function ProjectsPage() {
               </span>
             </label>
             {projects?.length ? (
-              <button type="button" className="button secondary" onClick={showProjectForm}>
+              <button type="button" className="button secondary" disabled={updatingArchive} onClick={showProjectForm}>
                 <Icon name="plus" /> Новый проект
               </button>
             ) : null}
             {projects !== null && (
-              <button type="button" className="button secondary project-archive-button" onClick={showArchive}>
+              <button type="button" className="button secondary project-archive-button" disabled={updatingArchive} onClick={showArchive}>
                 Архив проектов
               </button>
             )}
@@ -202,6 +221,16 @@ export function ProjectsPage() {
             ))}
           </nav>
         </div>
+        {notice && <div className="archive-notice">
+          <span role="status">{notice}</span>
+          {undo && <button type="button" className="button secondary" disabled={updatingArchive}
+            onClick={() => void updateArchive(undo.project, false, true)}>Отменить</button>}
+          <button type="button" className="button icon-button secondary" aria-label="Скрыть уведомление"
+            disabled={updatingArchive} onClick={() => { setNotice(""); setUndo(null); setUndoError(""); }}>
+            <Icon name="close" />
+          </button>
+          {undoError && <span className="error" role="alert">{undoError}</span>}
+        </div>}
         {projects === null && !loadError && <p className="state-card" role="status">Загружаем проекты…</p>}
         {loadError && (
           <div className="state-card">
@@ -217,7 +246,7 @@ export function ProjectsPage() {
         {projects?.length === 0 && (
           <div className="state-card">
             <p>Создайте проект, чтобы собрать комплект документов для сравнения.</p>
-            <button type="button" className="button" onClick={showProjectForm}>
+            <button type="button" className="button" disabled={updatingArchive} onClick={showProjectForm}>
               <Icon name="plus" /> Создать проект
             </button>
           </div>
@@ -255,26 +284,32 @@ export function ProjectsPage() {
           <button type="button" className="button icon-button secondary" aria-label="Закрыть"
             disabled={updatingArchive} onClick={() => archiveDialog.current?.close()}><Icon name="close" /></button>
         </div>
-        {active && <div className="project-archive-current">
-          {confirmArchive ? <>
-            <p>Архивировать проект «{active.name}»? Его можно восстановить вместе с документами и результатами.</p>
+        {!!projects?.length && <div className="project-archive-current">
+          {confirmArchive && archiveTarget ? <>
+            <p>Переместить проект <strong>«{archiveTarget.name}»</strong> в архив? Документы и результаты сохранятся.</p>
             <div className="project-archive-actions">
               <button type="button" className="button" disabled={updatingArchive}
-                onClick={() => void updateArchive(active, true)}>Архивировать</button>
+                onClick={() => void updateArchive(archiveTarget, true)}>Подтвердить перенос</button>
               <button type="button" className="button secondary" disabled={updatingArchive}
-                onClick={() => setConfirmArchive(false)}>Отмена</button>
+                onClick={() => setConfirmArchive(false)}>Назад</button>
             </div>
-          </> : <button type="button" className="button secondary" disabled={archivedProjects === null || updatingArchive}
-            onClick={() => { setConfirmArchive(true); setArchiveStatus(""); }}>
-            Архивировать текущий проект
-          </button>}
+          </> : <>
+            <label className="field" htmlFor="archive-project">Активный проект</label>
+            <select id="archive-project" value={archiveTargetId} disabled={updatingArchive}
+              onChange={(event) => setArchiveTargetId(event.target.value)}>
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+            </select>
+            <button type="button" className="button secondary" disabled={!archiveTarget || updatingArchive}
+              onClick={() => { setConfirmArchive(true); setArchiveStatus(""); }}>Переместить в архив</button>
+          </>}
         </div>}
+        <h3 className="archive-list-title">Архивные проекты</h3>
         {archiveStatus && <p role="status">{archiveStatus}</p>}
         {archiveError && <p className="error" role="alert">{archiveError}</p>}
         {archivedProjects === null && (archiveError
           ? <button type="button" className="button secondary" onClick={() => void loadArchive()}>Загрузить снова</button>
           : <p role="status">Загружаем архив…</p>)}
-        {archivedProjects?.length === 0 && <p className="muted">В архиве пока нет проектов.</p>}
+        {archivedProjects?.length === 0 && <p className="muted">Здесь появятся проекты, которые вы переместите в архив.</p>}
         {!!archivedProjects?.length && <ul className="project-archive-list" aria-label="Архивные проекты">
           {archivedProjects.map((project) => <li key={project.id}>
             <span>{project.name}</span>

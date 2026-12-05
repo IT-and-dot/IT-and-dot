@@ -813,7 +813,31 @@ p { margin: 0.55rem 0 0; }
 .project-form { display: grid; justify-items: start; gap: 0.8rem; margin-top: 0.75rem; }
 .project-form .field { width: 100%; }
 
-.project-archive-current { margin-top: 0.75rem; overflow-wrap: anywhere; }
+.project-archive-current {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--source-surface);
+  border-radius: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.project-archive-current p { margin: 0; }
+.project-archive-current > button { justify-self: start; }
+.archive-list-title { margin-top: 1.4rem; }
+.archive-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--source-surface);
+}
+.archive-notice [role="status"] { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.archive-notice [role="alert"] { flex-basis: 100%; }
 .project-archive-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.65rem; }
 .project-archive-list { margin: 0.75rem 0 0; padding: 0; list-style: none; }
 .project-archive-list li {
@@ -916,7 +940,11 @@ p { margin: 0.55rem 0 0; }
 }
 
 .analytics-toolbar { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
-.analytics-filters { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 11rem); gap: 0.75rem; }
+.analytics-filters { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 11rem); gap: 0.75rem; align-items: end; }
+.analytics-period { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.analytics-period legend { padding: 0; color: var(--muted); font-size: 0.84rem; font-weight: 640; }
+.analytics-period-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.analytics-period-error { flex-basis: 100%; margin: 0; }
 .analytics-kpis, .analytics-columns { display: grid; gap: 1rem; margin: 0; }
 .analytics-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .analytics-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1041,5 +1069,5 @@ p { margin: 0.55rem 0 0; }
 
 @media (max-width: 31rem) {
   .analytics-kpis, .analytics-dashboard { gap: 0.55rem; }
-  .analytics-filters { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); width: 100%; gap: 0.5rem; }
+  .analytics-filters { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 0.5rem; }
 }
