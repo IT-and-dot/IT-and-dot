@@ -149,31 +149,31 @@ export function ReviewJournal({ findings, describe }: {
       </div>
       {reviews.length ? (
         <div className="table-scroll">
-          <table className="registry review-journal">
-            <thead>
-              <tr>
-                <th scope="col">Находка</th>
-                <th scope="col">Решение</th>
-                <th scope="col">Формулировка и комментарий</th>
-                <th scope="col">Время</th>
+          <table className="registry review-journal" role="table" aria-labelledby="review-journal-title">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Находка</th>
+                <th scope="col" role="columnheader">Решение</th>
+                <th scope="col" role="columnheader">Формулировка и комментарий</th>
+                <th scope="col" role="columnheader">Время</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {reviews.map(({ finding, review }) => {
                 const wording = review.edited_proposal ?? (review.decision === "accepted" ? finding.proposed_change : null);
                 return (
-                  <tr key={review.id}>
-                    <th scope="row">
+                  <tr key={review.id} role="row">
+                    <th scope="row" role="rowheader">
                       {describe(finding)}
                       <small>{finding.evidence.map(({ document }) => document.name).join(" · ")}</small>
                     </th>
-                    <td><span className="status" data-status={review.decision}>{decisionLabels[review.decision]}</span></td>
-                    <td>
+                    <td role="cell"><span className="status" data-status={review.decision}>{decisionLabels[review.decision]}</span></td>
+                    <td role="cell">
                       {wording && <p className="review-text">{wording}</p>}
                       {review.comment && <p className="review-text muted">{review.comment}</p>}
                       {!wording && !review.comment && <span className="muted">—</span>}
                     </td>
-                    <td><time dateTime={review.created_at}>{dateFormat.format(new Date(review.created_at))}</time></td>
+                    <td role="cell"><time dateTime={review.created_at}>{dateFormat.format(new Date(review.created_at))}</time></td>
                   </tr>
                 );
               })}

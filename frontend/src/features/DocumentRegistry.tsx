@@ -182,20 +182,20 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
               {documents.length > 0 && !visible?.length && <p className="muted">По этим фильтрам ничего не найдено.</p>}
               {!!visible?.length && (
                 <div className="table-scroll">
-                  <table className="registry">
-                    <thead>
-                      <tr>
-                        <th scope="col">Название</th>
-                        <th scope="col">Формат</th>
-                        <th scope="col">Статус</th>
-                        <th scope="col">Загружен</th>
-                        <th scope="col">Оригинал</th>
+                  <table className="registry" role="table" aria-labelledby="registry-title">
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th scope="col" role="columnheader">Название</th>
+                        <th scope="col" role="columnheader">Формат</th>
+                        <th scope="col" role="columnheader">Статус</th>
+                        <th scope="col" role="columnheader">Загружен</th>
+                        <th scope="col" role="columnheader">Оригинал</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                       {visible.map((document) => (
-                        <tr key={document.id}>
-                          <th scope="row">
+                        <tr key={document.id} role="row">
+                          <th scope="row" role="rowheader">
                             <div className="file-name">
                               <Icon name="file" />
                               <span>{document.title ?? document.original_filename}
@@ -203,15 +203,15 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
                               </span>
                             </div>
                           </th>
-                          <td><span className="file-format">{document.file_format.toUpperCase()}</span></td>
-                          <td>
+                          <td role="cell"><span className="file-format">{document.file_format.toUpperCase()}</span></td>
+                          <td role="cell">
                             <span className="status" data-status={document.status ?? "missing"}>
                               {document.status ? statuses[document.status] : "Нет задания"}
                             </span>
                             {document.preparation_error && <small>{document.preparation_error}</small>}
                           </td>
-                          <td><time dateTime={document.uploaded_at}>{dateFormat.format(new Date(document.uploaded_at))}</time></td>
-                          <td>
+                          <td role="cell"><time dateTime={document.uploaded_at}>{dateFormat.format(new Date(document.uploaded_at))}</time></td>
+                          <td role="cell">
                             <a className="original-link" href={originalUrl(projectId, document.id)} download
                               aria-label={"Скачать оригинал " + document.original_filename}>
                               <Icon name="download" /> Скачать
