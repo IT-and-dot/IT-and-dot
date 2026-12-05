@@ -112,7 +112,7 @@ input:not([type="checkbox"]), select, textarea {
 
 .project-switch .field { width: min(21rem, 100%); }
 
-#active-project, .report-actions select {
+#active-project, #active-comparison, .report-actions select {
   appearance: none;
   padding-inline-end: 2.65rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6' fill='none' stroke='%23101c2c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -123,8 +123,52 @@ input:not([type="checkbox"]), select, textarea {
 }
 
 @media (forced-colors: active) {
-  #active-project, .report-actions select { appearance: auto; background-image: none; padding-inline-end: 0.72rem; }
+  #active-project, #active-comparison, .report-actions select { appearance: auto; background-image: none; padding-inline-end: 0.72rem; }
   :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus { outline-color: Highlight; }
+}
+
+.select-field { position: relative; display: block; min-width: 0; }
+
+.select-field > svg {
+  position: absolute;
+  inset-inline-start: 0.86rem;
+  top: 50%;
+  width: 1.2rem;
+  height: 1.2rem;
+  transform: translateY(-50%);
+  color: var(--accent);
+  pointer-events: none;
+}
+
+.select-field select { display: block; padding-inline-start: 2.45rem; }
+#active-project { font-size: 0.96rem; font-weight: 700; }
+
+#active-comparison { min-height: 3.65rem; }
+#active-comparison:has(+ .comparison-select-preview) { color: transparent; }
+#active-comparison option { color: var(--ink); }
+
+.comparison-select-preview {
+  position: absolute;
+  inset: 0 2.65rem 0 2.45rem;
+  display: grid;
+  align-content: center;
+  gap: 0.12rem;
+  pointer-events: none;
+}
+
+.comparison-select-preview strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.comparison-select-preview time { font-size: 0.77rem; font-weight: 500; }
+
+@media (forced-colors: active) {
+  #active-comparison:has(+ .comparison-select-preview) { color: FieldText; }
+  .comparison-select-preview { display: none; }
 }
 
 .workspace-nav {
@@ -508,7 +552,6 @@ p { margin: 0.55rem 0 0; }
 .comparison-option small { margin-top: 0.08rem; color: var(--muted); }
 
 .history .field { margin-top: 0.65rem; }
-.history select { text-overflow: ellipsis; }
 
 .analysis-controls {
   display: grid;

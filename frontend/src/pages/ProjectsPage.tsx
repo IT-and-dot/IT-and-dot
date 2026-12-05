@@ -123,13 +123,16 @@ export function ProjectsPage() {
         <div className="project-switch">
           <label className="field">
             <span>Текущий проект</span>
-            <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
-              onChange={(event) => choose(event.target.value)}>
-              {!projects?.length && <option value="">Выберите проект</option>}
-              {projects?.map((project) => (
-                <option key={project.id} value={project.id}>{project.name}</option>
-              ))}
-            </select>
+            <span className="select-field">
+              <Icon name="folder" />
+              <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
+                onChange={(event) => choose(event.target.value)}>
+                {!projects?.length && <option value="">Выберите проект</option>}
+                {projects?.map((project) => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
+                ))}
+              </select>
+            </span>
           </label>
           {projects?.length ? (
             <button type="button" className="button secondary" onClick={showProjectForm}>

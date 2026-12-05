@@ -312,7 +312,8 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
     };
   }, [projectId, loadAttempt, showRuns]);
 
-  const selectedStatus = runs.find(({ id }) => id === activeId)?.status;
+  const selectedRun = runs.find(({ id }) => id === activeId);
+  const selectedStatus = selectedRun?.status;
   useEffect(() => {
     if (activeId === null || !showRuns) return;
     const request = new AbortController();
@@ -367,13 +368,22 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
             </div>
             <label className="field">
               <span>Запуск</span>
-              <select id="active-comparison" value={activeId ?? ""} onChange={(event) => setActiveId(event.target.value)}>
-                {runs.map((run) => (
-                  <option key={run.id} value={run.id}>
-                    {dateFormat.format(new Date(run.created_at))} · {run.documents.map(({ name }) => name).join(" + ")} · {jobLabels[run.status]}
-                  </option>
-                ))}
-              </select>
+              <span className="select-field">
+                <Icon name="clock" />
+                <select id="active-comparison" value={activeId ?? ""} onChange={(event) => setActiveId(event.target.value)}>
+                  {runs.map((run) => (
+                    <option key={run.id} value={run.id}>
+                      {run.documents.map(({ name }) => name).join(" + ")} · {dateFormat.format(new Date(run.created_at))} · {jobLabels[run.status]}
+                    </option>
+                  ))}
+                </select>
+                {selectedRun && (
+                  <span className="comparison-select-preview" aria-hidden="true">
+                    <strong>{selectedRun.documents.map(({ name }) => name).join(" + ")}</strong>
+                    <time dateTime={selectedRun.created_at}>{dateFormat.format(new Date(selectedRun.created_at))}</time>
+                  </span>
+                )}
+              </span>
             </label>
             {activeId && !active && !error && <p role="status">Загружаем сравнение…</p>}
             {active && pending(active.status) && <p role="status">{jobLabels[active.status]}…</p>}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 const paths = {
   documents: <><rect x="4" y="6" width="12" height="14" rx="2" /><path d="M8 6V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2M7 11h6m-6 4h6" /></>,
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />,
   analysis: <><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5M8 10.5h5m-2.5-2.5v5" /></>,
   results: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 13 3 3 5-6M8 8h4" /></>,
   upload: <><path d="M12 14V4m-4 4 4-4 4 4" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></>,
