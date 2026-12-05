@@ -18,6 +18,8 @@ docker compose -f infra/compose.yaml up --build
 
 Для изменения настроек скопируйте `infra/.env.example` в `infra/.env`. Запустите Compose командой `docker compose --env-file infra/.env -f infra/compose.yaml up --build`. Для сервера задайте свои `POSTGRES_PASSWORD`, `S3_ACCESS_KEY` и `S3_SECRET_KEY` при первом запуске.
 
+Для YandexGPT Pro 5.1 задайте `LLM_BASE_URL=https://ai.api.cloud.yandex.net/v1` и `LLM_MODEL=gpt://<идентификатор_каталога>/yandexgpt-5.1`. Секретную часть ключа передайте через `LLM_API_KEY` в окружении или в локальном `infra/.env`. При обращении к AI Studio воркер передаёт ID каталога из URI модели и отключает журналирование данных запроса на стороне AI Studio.
+
 ## Разработка без Docker
 
 Для API нужны Python 3.11, зависимости из `backend/requirements.txt` и запущенный PostgreSQL. Переменные `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `POSTGRES_DB` настраивают подключение. По умолчанию API ищет базу на `127.0.0.1:5432`.
