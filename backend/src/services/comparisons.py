@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from ..models.comparison import Comparison, FindingOutcome, FindingReview, ReviewDecision
 from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
-from .comparison_rules import VISUAL_RULESET_VERSION
+from .comparison_rules import CONSTRAINT_RULESET_VERSION
 from .documents import require_project
 
 
@@ -54,6 +54,6 @@ def create_comparison(
             raise InvalidComparison("Выберите документы из текущего проекта.")
         if any(status != JobStatus.succeeded for _, status in documents):
             raise InvalidComparison("Дождитесь завершения обработки выбранных документов.")
-        comparison = Comparison(project_id=project_id, ruleset_version=VISUAL_RULESET_VERSION)
+        comparison = Comparison(project_id=project_id, ruleset_version=CONSTRAINT_RULESET_VERSION)
         job = repository.add_run(session, comparison, document_ids)
     return comparison, job

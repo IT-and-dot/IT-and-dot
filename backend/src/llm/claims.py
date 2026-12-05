@@ -1,10 +1,12 @@
 import json
+import os
 import re
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from ..models.claim import ClaimModality
+from ..parser.numeric_requirements import conditions_for, extract_quantity
 from .chat import ChatCompletions
 
 NonEmptyText = Annotated[str, StringConstraints(min_length=1, max_length=3200, pattern=r"^[^\x00]+$")]
@@ -48,15 +50,20 @@ CLAUSE_BOUNDARY = re.compile(r",\s+")
 
 class ClaimExtractor:
     def __init__(self) -> None:
-        self.chat = ChatCompletions()
+        mode = os.getenv("CLAIM_EXTRACTION_MODE", "rules")
+        if mode not in {"rules", "llm"}:
+            raise ValueError("CLAIM_EXTRACTION_MODE must be rules or llm")
+        self.chat = ChatCompletions() if mode == "llm" else None
+        if self.chat is not None and not self.chat.model_ref:
+            raise ValueError("LLM extraction requires LLM_BASE_URL and LLM_MODEL")
 
     @property
     def model_ref(self) -> str | None:
-        return self.chat.model_ref
+        return self.chat.model_ref if self.chat is not None else None
 
     def extract(self, text: str) -> list[ExtractedClaim]:
-        if not self.model_ref:
-            return extract_intervals(text)
+        if self.chat is None:
+            return extract_rule_claims(text)
         batch = ClaimBatch.model_validate_json(self.chat.complete_json(SYSTEM_PROMPT, text))
         return [
             claim for claim in batch.claims
@@ -102,4 +109,26 @@ def extract_intervals(text: str) -> list[ExtractedClaim]:
                 conditions=conditions,
                 quote=quote,
             ))
+    return claims
+
+
+def extract_rule_claims(text: str) -> list[ExtractedClaim]:
+    claims: list[ExtractedClaim] = []
+    sentences = [sentence.strip() for sentence in SENTENCES.split(text) if sentence.strip()]
+    for index, quote in enumerate(sentences):
+        following = sentences[index + 1] if index + 1 < len(sentences) else ""
+        clause, conditions = conditions_for(quote, following)
+        quantity = extract_quantity(clause)
+        if quantity is None:
+            _, adjacent_condition = conditions_for("", following)
+            claims.extend(
+                claim.model_copy(update={"conditions": claim.conditions or adjacent_condition})
+                for claim in extract_intervals(quote)
+            )
+            continue
+        entity, attribute, unit, value = quantity
+        claims.append(ExtractedClaim(
+            entity=entity.casefold(), attribute=attribute.casefold(),
+            value=value, unit=unit, conditions=conditions, quote=quote,
+        ))
     return claims

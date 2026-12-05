@@ -16,6 +16,7 @@ from ..repositories import comparisons as repository
 from ..services import comparisons as service
 from ..services.comparison_reports import MEDIA_TYPES, ReportFormat, build_report
 from ..services.comparison_rules import DURATION_LABELS, UNITS, normalize
+from ..services.numeric_constraints import stored_interval
 from ..services.documents import ProjectNotFound, require_project
 from ..storage.s3 import StorageError, storage
 from .documents import DatabaseSession, Identifier, stream_object
@@ -120,9 +121,13 @@ def document_response(document: Document) -> ComparedDocument:
 
 
 def value_label(value: object, unit: str | None) -> str | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+    interval = stored_interval(value)
+    if interval is not None:
+        label = interval.label()
+    elif isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        label = str(value).strip()
+    else:
         return None
-    label = str(value).strip()
     if not label or len(label) > 48:
         return None
     normalized_unit = normalize(unit)
