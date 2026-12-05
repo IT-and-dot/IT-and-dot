@@ -163,6 +163,37 @@ export function ProjectsPage() {
             <img src={logo} alt="Т1" width="540" height="224" />
             <span>Сборщик правок</span>
           </a>
+        </div>
+      </header>
+
+      <main>
+        <h1 className="visually-hidden">{views[view].title}</h1>
+        <div className="project-navigation">
+          <div className="project-switch">
+            <label className="field">
+              <span>Текущий проект</span>
+              <span className="select-field">
+                <Icon name="folder" />
+                <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
+                  onChange={(event) => choose(event.target.value)}>
+                  {!projects?.length && <option value="">Выберите проект</option>}
+                  {projects?.map((project) => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  ))}
+                </select>
+              </span>
+            </label>
+            {projects?.length ? (
+              <button type="button" className="button secondary" onClick={showProjectForm}>
+                <Icon name="plus" /> Новый проект
+              </button>
+            ) : null}
+            {projects !== null && (
+              <button type="button" className="button secondary project-archive-button" onClick={showArchive}>
+                Архив проектов
+              </button>
+            )}
+          </div>
           <nav className="workspace-nav" aria-label="Разделы проекта">
             {Object.entries(views).map(([id, tab]) => (
               <a key={id} href={"#" + id} aria-current={view === id ? "page" : undefined}>
@@ -170,41 +201,6 @@ export function ProjectsPage() {
               </a>
             ))}
           </nav>
-        </div>
-      </header>
-
-      <main>
-        <header className="page-heading">
-          <div className="heading-art" aria-hidden="true"><span /><span /><span /></div>
-          <div className="heading-copy">
-            {active && <p className="heading-project">{active.name}</p>}
-            <h1>{views[view].title}</h1>
-          </div>
-        </header>
-        <div className="project-switch">
-          <label className="field">
-            <span>Текущий проект</span>
-            <span className="select-field">
-              <Icon name="folder" />
-              <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
-                onChange={(event) => choose(event.target.value)}>
-                {!projects?.length && <option value="">Выберите проект</option>}
-                {projects?.map((project) => (
-                  <option key={project.id} value={project.id}>{project.name}</option>
-                ))}
-              </select>
-            </span>
-          </label>
-          {projects?.length ? (
-            <button type="button" className="button secondary" onClick={showProjectForm}>
-              <Icon name="plus" /> Новый проект
-            </button>
-          ) : null}
-          {projects !== null && (
-            <button type="button" className="button secondary project-archive-button" onClick={showArchive}>
-              Архив проектов
-            </button>
-          )}
         </div>
         {projects === null && !loadError && <p className="state-card" role="status">Загружаем проекты…</p>}
         {loadError && (
