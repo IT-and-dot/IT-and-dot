@@ -882,7 +882,6 @@ p { margin: 0.55rem 0 0; }
   background: white;
   min-width: 0;
 }
-.analytics-kpis > div:nth-child(3) { border-color: #f0dbc2; background: #fffaf3; }
 .analytics-kpis dt, .analytics-subtle, .analytics-kpis small { color: var(--muted); font-size: 0.85rem; }
 .analytics-kpis dd {
   margin: 0.35rem 0 0;
