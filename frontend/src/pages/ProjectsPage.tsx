@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
-import { createProject, listProjects } from "../api/projects";
+import { createProject, listProjects, setProjectArchived } from "../api/projects";
 import type { Project } from "../api/projects";
 import logo from "../assets/t1.png";
 import { Icon } from "../components/Icon";
@@ -26,9 +26,10 @@ function getView(): PageView {
   return "documents";
 }
 
-function selectProject(id: string) {
+function selectProject(id: string | null) {
   const url = new URL(window.location.href);
-  url.searchParams.set("project", id);
+  if (id === null) url.searchParams.delete("project");
+  else url.searchParams.set("project", id);
   window.history.replaceState(null, "", url);
 }
 
@@ -42,6 +43,13 @@ export function ProjectsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const archiveDialog = useRef<HTMLDialogElement>(null);
+  const archiveRequest = useRef<AbortController | null>(null);
+  const [archivedProjects, setArchivedProjects] = useState<Project[] | null>(null);
+  const [archiveError, setArchiveError] = useState("");
+  const [archiveStatus, setArchiveStatus] = useState("");
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [updatingArchive, setUpdatingArchive] = useState(false);
 
   useEffect(() => {
     const updateView = () => setView(getView());
@@ -59,6 +67,7 @@ export function ProjectsPage() {
         const selected = items.find((item) => item.id === fromUrl) ?? items[0];
         setProjects(items);
         setSelectedId(selected?.id ?? null);
+        if (fromUrl && fromUrl !== selected?.id) selectProject(selected?.id ?? null);
       })
       .catch(() => {
         if (!request.signal.aborted) setLoadError(true);
@@ -68,7 +77,7 @@ export function ProjectsPage() {
 
   const active = projects?.find((project) => project.id === selectedId);
 
-  function choose(id: string) {
+  function choose(id: string | null) {
     setSelectedId(id);
     selectProject(id);
   }
@@ -76,6 +85,54 @@ export function ProjectsPage() {
   function showProjectForm() {
     setSaveError(false);
     dialog.current?.showModal();
+  }
+
+  async function loadArchive() {
+    archiveRequest.current?.abort();
+    const request = new AbortController();
+    archiveRequest.current = request;
+    setArchivedProjects(null);
+    setArchiveError("");
+    try {
+      const items = await listProjects(AbortSignal.any([request.signal, AbortSignal.timeout(5000)]), true);
+      if (!request.signal.aborted) setArchivedProjects(items);
+    } catch {
+      if (!request.signal.aborted) setArchiveError("Не удалось загрузить архив.");
+    }
+  }
+
+  function showArchive() {
+    setConfirmArchive(false);
+    setArchiveStatus("");
+    void loadArchive();
+    archiveDialog.current?.showModal();
+  }
+
+  async function updateArchive(project: Project, archived: boolean) {
+    if (updatingArchive || projects === null || archivedProjects === null) return;
+    setUpdatingArchive(true);
+    setArchiveError("");
+    setArchiveStatus("");
+    try {
+      const updated = await setProjectArchived(project.id, archived);
+      if (archived) {
+        const remaining = projects.filter(({ id }) => id !== project.id);
+        setProjects(remaining);
+        if (project.id === selectedId) choose(remaining[0]?.id ?? null);
+        setArchivedProjects([updated, ...archivedProjects]);
+        setArchiveStatus("Проект перемещён в архив.");
+      } else {
+        setProjects([updated, ...projects]);
+        setArchivedProjects(archivedProjects.filter(({ id }) => id !== project.id));
+        if (!active) choose(updated.id);
+        setArchiveStatus("Проект восстановлен.");
+      }
+      setConfirmArchive(false);
+    } catch {
+      setArchiveError(archived ? "Не удалось архивировать проект." : "Не удалось восстановить проект.");
+    } finally {
+      setUpdatingArchive(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -143,6 +200,11 @@ export function ProjectsPage() {
               <Icon name="plus" /> Новый проект
             </button>
           ) : null}
+          {projects !== null && (
+            <button type="button" className="button secondary project-archive-button" onClick={showArchive}>
+              Архив проектов
+            </button>
+          )}
         </div>
         {projects === null && !loadError && <p className="state-card" role="status">Загружаем проекты…</p>}
         {loadError && (
@@ -187,6 +249,45 @@ export function ProjectsPage() {
             {saving ? "Создаём…" : "Создать проект"}
           </button>
         </form>
+      </dialog>
+
+      <dialog ref={archiveDialog} className="project-dialog" aria-labelledby="archive-title"
+        onCancel={(event) => { if (updatingArchive) event.preventDefault(); }}
+        onClose={() => archiveRequest.current?.abort()}>
+        <div className="dialog-heading">
+          <h2 id="archive-title">Архив проектов</h2>
+          <button type="button" className="button icon-button secondary" aria-label="Закрыть"
+            disabled={updatingArchive} onClick={() => archiveDialog.current?.close()}><Icon name="close" /></button>
+        </div>
+        {active && <div className="project-archive-current">
+          {confirmArchive ? <>
+            <p>Архивировать проект «{active.name}»? Его можно восстановить вместе с документами и результатами.</p>
+            <div className="project-archive-actions">
+              <button type="button" className="button" disabled={updatingArchive}
+                onClick={() => void updateArchive(active, true)}>Архивировать</button>
+              <button type="button" className="button secondary" disabled={updatingArchive}
+                onClick={() => setConfirmArchive(false)}>Отмена</button>
+            </div>
+          </> : <button type="button" className="button secondary" disabled={archivedProjects === null || updatingArchive}
+            onClick={() => { setConfirmArchive(true); setArchiveStatus(""); }}>
+            Архивировать текущий проект
+          </button>}
+        </div>}
+        {archiveStatus && <p role="status">{archiveStatus}</p>}
+        {archiveError && <p className="error" role="alert">{archiveError}</p>}
+        {archivedProjects === null && (archiveError
+          ? <button type="button" className="button secondary" onClick={() => void loadArchive()}>Загрузить снова</button>
+          : <p role="status">Загружаем архив…</p>)}
+        {archivedProjects?.length === 0 && <p className="muted">В архиве пока нет проектов.</p>}
+        {!!archivedProjects?.length && <ul className="project-archive-list" aria-label="Архивные проекты">
+          {archivedProjects.map((project) => <li key={project.id}>
+            <span>{project.name}</span>
+            <button type="button" className="button secondary" disabled={updatingArchive}
+              aria-label={`Восстановить проект «${project.name}»`} onClick={() => void updateArchive(project, false)}>
+              Восстановить
+            </button>
+          </li>)}
+        </ul>}
       </dialog>
     </div>
   );
