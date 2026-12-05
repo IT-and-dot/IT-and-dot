@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 
 const integer = new Intl.NumberFormat("ru-RU");
 const decimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 const shortDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
 const fullDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -77,7 +78,7 @@ function ReviewBreakdown({ totals }: { totals: AnalyticsMetrics }) {
   const decisions = totals.accepted + totals.edited + totals.rejected;
   const rows = [
     { label: "Принято", count: totals.accepted, color: "accepted" },
-    { label: "Принято с правкой", count: totals.edited, color: "edited" },
+    { label: "Свой вариант", count: totals.edited, color: "edited" },
     { label: "Отклонено", count: totals.rejected, color: "rejected" },
   ];
   return (
@@ -85,19 +86,25 @@ function ReviewBreakdown({ totals }: { totals: AnalyticsMetrics }) {
       <div className="analytics-card-heading"><h2>Решения экспертов</h2><Icon name="results" /></div>
       {decisions === 0 ? <p className="analytics-subtle">За выбранный период решений ещё нет.</p> : (
         <>
+          <p className="analytics-review-total">Всего решений за период — {integer.format(decisions)}</p>
           <ul className="analytics-breakdown">
             {rows.map(({ label, count, color }) => (
               <li key={color}>
-                <span>{label}</span><strong>{integer.format(count)}</strong>
+                <span>{label}</span>
+                <span className="analytics-review-value">
+                  <strong>{percent.format(count / decisions)}</strong>
+                  <span>({integer.format(count)})</span>
+                </span>
                 <span className="analytics-breakdown-track" aria-hidden="true">
                   <i data-series={color} style={{ width: `${count / decisions * 100}%` }} />
                 </span>
               </li>
             ))}
           </ul>
-          <p className="analytics-card-foot">
-            До решения в среднем <strong>{averageDuration(totals.review_duration_ms, decisions)}</strong>
-          </p>
+          <dl className="analytics-review-time">
+            <dt>Среднее время до решения</dt>
+            <dd>{averageDuration(totals.review_duration_ms, decisions)}</dd>
+          </dl>
           <p className="analytics-subtle">От завершения сравнения до сохранения решения.</p>
         </>
       )}
