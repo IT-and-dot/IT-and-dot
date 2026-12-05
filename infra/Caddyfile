@@ -3,11 +3,5 @@
 }
 
 {$SITE_DOMAIN} {
-	basic_auth {
-		{$DEMO_USERNAME} {$DEMO_PASSWORD_HASH}
-	}
-
-	reverse_proxy web:80 {
-		header_up -Authorization
-	}
+	reverse_proxy web:80
 }

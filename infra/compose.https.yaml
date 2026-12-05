@@ -11,8 +11,6 @@ services:
     restart: unless-stopped
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN to the domain name}
-      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
-      DEMO_PASSWORD_HASH: ${DEMO_PASSWORD_HASH:?Set DEMO_PASSWORD_HASH to the Caddy password hash}
     depends_on:
       web:
         condition: service_started
