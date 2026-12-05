@@ -687,6 +687,7 @@ p { margin: 0.55rem 0 0; }
 .review-journal td .review-text { min-width: 10rem; }
 
 .report-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.report-actions select { width: auto; }
 .error { color: #942b35; }
 
 .project-dialog {

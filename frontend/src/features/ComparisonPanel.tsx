@@ -11,6 +11,7 @@ import { Icon } from "../components/Icon";
 import { Metrics } from "../components/Metrics";
 import type { WorkspaceView } from "../pages/ProjectsPage";
 import { canReview, FindingReviewForm, ReviewJournal } from "./FindingReviews";
+import { ReportDownload } from "./ReportDownload";
 
 const jobLabels: Record<JobStatus, string> = {
   queued: "В очереди",
@@ -261,16 +262,6 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
   );
 }
 
-function exportReport(detail: ComparisonDetail) {
-  const blob = new Blob([JSON.stringify(detail, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "comparison-" + detail.id + ".json";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 type Props = { projectId: string; documents: ProjectDocument[]; view: WorkspaceView };
 
 export function ComparisonPanel({ projectId, documents, view }: Props) {
@@ -462,20 +453,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
             { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length, icon: "analysis" },
           ]} />
           <ReviewJournal findings={active.findings} describe={findingTitle} />
-          <section className="card report" aria-labelledby="report-title">
-            <div className="section-heading">
-              <div>
-                <h2 id="report-title">Отчёт по сравнению</h2>
-                <p className="muted">Выводы правил, исходные цитаты и журнал решений.</p>
-              </div>
-              <div className="report-actions">
-                <a className="button secondary" href="#analysis">Открыть находки</a>
-                <button type="button" className="button" onClick={() => exportReport(active)}>
-                  <Icon name="download" /> Скачать JSON
-                </button>
-              </div>
-            </div>
-          </section>
+          <ReportDownload key={projectId + "/" + active.id} projectId={projectId} detail={active} />
         </>
       ))}
     </>

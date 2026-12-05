@@ -66,6 +66,7 @@ export type Finding = {
 };
 
 export type ComparisonDetail = ComparisonRun & { findings: Finding[] };
+export type ReportFormat = "pdf" | "docx" | "json";
 
 function endpoint(projectId: string): string {
   return "/api/projects/" + encodeURIComponent(projectId) + "/comparisons";
@@ -89,6 +90,16 @@ export async function getComparison(
     signal, cache: "no-store",
   });
   return parseResponse(response, "Не удалось загрузить результат сравнения.");
+}
+
+export async function getReport(
+  projectId: string, comparisonId: string, format: Exclude<ReportFormat, "json">,
+): Promise<Blob> {
+  const url = endpoint(projectId) + "/" + encodeURIComponent(comparisonId) + "/report/" + format;
+  const response = await fetch(url, { cache: "no-store" });
+  if (response.ok) return response.blob();
+  const payload = await response.json().catch(() => null);
+  throw new Error(typeof payload?.detail === "string" ? payload.detail : "Не удалось скачать отчёт.");
 }
 
 export async function createComparison(projectId: string, documentIds: string[]): Promise<ComparisonRun> {

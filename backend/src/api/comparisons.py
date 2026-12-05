@@ -3,8 +3,9 @@ from datetime import date, datetime
 import logging
 from typing import Annotated
 
+from botocore.exceptions import BotoCoreError
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 from starlette.background import BackgroundTask
 
@@ -13,6 +14,7 @@ from ..models.document import Document
 from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
 from ..services import comparisons as service
+from ..services.comparison_reports import MEDIA_TYPES, ReportFormat, build_report
 from ..services.comparison_rules import DURATION_LABELS, UNITS, normalize
 from ..services.documents import ProjectNotFound, require_project
 from ..storage.s3 import StorageError, storage
@@ -181,6 +183,13 @@ def list_comparisons(project_id: Identifier, session: DatabaseSession) -> list[C
 def get_comparison(
     project_id: Identifier, comparison_id: Identifier, session: DatabaseSession,
 ) -> ComparisonDetail:
+    return comparison_detail(project_id, comparison_id, session)
+
+
+def comparison_detail(
+    project_id: int, comparison_id: int, session: DatabaseSession,
+    image_keys: dict[tuple[str, int], str] | None = None,
+) -> ComparisonDetail:
     run = repository.get_run(session, project_id, comparison_id)
     if run is None:
         raise HTTPException(404, "Сравнение не найдено в этом проекте.")
@@ -214,6 +223,8 @@ def get_comparison(
                 value_label=value_label(claim.value, claim.unit),
             ))
         for link, fragment, document in repository.image_evidence(session, comparison):
+            if image_keys is not None and fragment.image_s3_key is not None:
+                image_keys[str(link.finding_id), link.position] = fragment.image_s3_key
             image_url = (
                 f"/api/projects/{project_id}/comparisons/{comparison_id}/findings/"
                 f"{link.finding_id}/evidence/{link.position}/image"
@@ -241,6 +252,37 @@ def get_comparison(
         ]
 
     return ComparisonDetail(**summary(comparison, job, documents).model_dump(), findings=findings)
+
+
+@router.get("/{comparison_id}/report/{report_format}", response_model=None)
+def export_report(
+    project_id: Identifier, comparison_id: Identifier, report_format: ReportFormat, session: DatabaseSession,
+) -> Response:
+    image_keys: dict[tuple[str, int], str] = {}
+    detail = comparison_detail(project_id, comparison_id, session, image_keys)
+    if detail.status != JobStatus.succeeded:
+        raise HTTPException(409, "Отчёт доступен после завершения сравнения.")
+
+    def image_content(finding_id: str, position: int) -> bytes:
+        key = image_keys.get((finding_id, position))
+        if key is None:
+            raise StorageError("Image evidence key is missing")
+        stored = storage().get(key)
+        try:
+            return stored.body.read()
+        finally:
+            stored.body.close()
+
+    try:
+        content = build_report(detail, report_format, image_content)
+    except (StorageError, BotoCoreError, OSError):
+        logger.exception("Could not export comparison %s as %s", comparison_id, report_format)
+        raise HTTPException(503, "Не удалось сформировать отчёт. Попробуйте ещё раз.") from None
+    return Response(content, media_type=MEDIA_TYPES[report_format], headers={
+        "Content-Disposition": f'attachment; filename="comparison-{comparison_id}.{report_format}"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.get("/{comparison_id}/findings/{finding_id}/evidence/{position}/image",
