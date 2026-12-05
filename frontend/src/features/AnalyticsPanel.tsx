@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 
 import { getAnalytics } from "../api/analytics";
-import type { AnalyticsBucket, AnalyticsData, AnalyticsGranularity, AnalyticsMetrics } from "../api/analytics";
+import type { AnalyticsBucket, AnalyticsData, AnalyticsGranularity, AnalyticsMetrics, AnalyticsPeriod } from "../api/analytics";
 import { ModelBenchmark } from "./ModelBenchmark";
 import { Icon } from "../components/Icon";
 
@@ -15,14 +16,22 @@ const clockTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2
 const monthYear = new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric", timeZone: moscow });
 const yearOnly = new Intl.DateTimeFormat("ru-RU", { year: "numeric", timeZone: moscow });
 
-const periods = [
-  { days: 1, label: "Сегодня" },
-  { days: 7, label: "7 дней" },
-  { days: 30, label: "30 дней" },
-  { days: 90, label: "90 дней" },
-  { days: 365, label: "1 год" },
-  { days: 1095, label: "3 года" },
-];
+const dayMs = 86_400_000;
+const minDate = "1970-01-01";
+const moscowDay = new Intl.DateTimeFormat("en", {
+  timeZone: moscow, year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+function todayInMoscow() {
+  const parts = Object.fromEntries(moscowDay.formatToParts().map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function initialPeriod(): AnalyticsPeriod {
+  const endDate = todayInMoscow();
+  const startDate = new Date(Date.parse(endDate) - 29 * dayMs).toISOString().slice(0, 10);
+  return { startDate, endDate };
+}
 
 const granularities: Record<AnalyticsGranularity, { label: string; title: string; maxDays: number }> = {
   hour: { label: "Час", title: "Сравнения по часам", maxDays: 7 },
@@ -195,61 +204,70 @@ function Dashboard({ data }: { data: AnalyticsData }) {
 }
 
 export function AnalyticsPanel({ projectId }: { projectId: string }) {
-  const [days, setDays] = useState(30);
-  const [granularity, setGranularity] = useState<AnalyticsGranularity>("day");
-  const [version, setVersion] = useState(0);
+  const [query, setQuery] = useState(() => ({
+    period: initialPeriod(), granularity: "day" as AnalyticsGranularity,
+  }));
+  const [period, setPeriod] = useState(query.period);
+  const [granularity, setGranularity] = useState(query.granularity);
   const [data, setData] = useState<AnalyticsData>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]);
-    void getAnalytics(projectId, days, granularity, signal).then((result) => {
+    void getAnalytics(projectId, query.period, query.granularity, signal).then((result) => {
       if (!controller.signal.aborted) setData(result);
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [projectId, days, granularity, version]);
+  }, [projectId, query]);
 
-  function chooseGranularity(next: AnalyticsGranularity) {
-    setGranularity(next);
-    setDays((current) => Math.min(current, granularities[next].maxDays));
-    setData(undefined);
-    setFailed(false);
-  }
+  const maxDate = todayInMoscow();
+  const days = (Date.parse(period.endDate) - Date.parse(period.startDate)) / dayMs + 1;
+  const periodError = period.startDate && period.endDate && (
+    period.startDate > period.endDate ? "Дата начала должна быть не позже даты окончания."
+      : days > granularities[granularity].maxDays ? "Сократите период или выберите более крупную гранулярность."
+      : ""
+  );
+  const changed = period.startDate !== query.period.startDate
+    || period.endDate !== query.period.endDate || granularity !== query.granularity;
 
-  function refresh() {
+  function refresh(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (periodError) return;
     setFailed(false);
     setData(undefined);
-    setVersion((previous) => previous + 1);
+    setQuery({ period, granularity });
   }
 
   return (
     <section className="analytics-dashboard" aria-label="Аналитика проекта">
       <h2 className="analytics-project-title">Статистика выбранного проекта</h2>
-      <div className="analytics-toolbar">
+      <form className="analytics-toolbar" onSubmit={refresh}>
         <div className="analytics-filters">
-          <label className="field">
-            <span>Период</span>
-            <span className="select-field">
-              <Icon name="clock" />
-              <select value={days} onChange={(event) => {
-                setDays(Number(event.target.value));
-                setData(undefined);
-                setFailed(false);
-              }}>
-                {periods.filter((period) => period.days <= granularities[granularity].maxDays).map((period) => (
-                  <option key={period.days} value={period.days}>{period.label}</option>
-                ))}
-              </select>
-            </span>
-          </label>
+          <fieldset className="analytics-period">
+            <legend>Период</legend>
+            <div className="analytics-period-dates">
+              <label className="field">
+                <span>С</span>
+                <input type="date" aria-label="Начало периода" required min={minDate} max={maxDate}
+                  value={period.startDate}
+                  onChange={(event) => setPeriod({ ...period, startDate: event.target.value })} />
+              </label>
+              <label className="field">
+                <span>По</span>
+                <input type="date" aria-label="Конец периода" required min={minDate} max={maxDate}
+                  value={period.endDate}
+                  onChange={(event) => setPeriod({ ...period, endDate: event.target.value })} />
+              </label>
+            </div>
+          </fieldset>
           <label className="field">
             <span>Гранулярность</span>
             <span className="select-field">
               <Icon name="chart" />
-              <select value={granularity} onChange={(event) => chooseGranularity(event.target.value as AnalyticsGranularity)}>
+              <select value={granularity} onChange={(event) => setGranularity(event.target.value as AnalyticsGranularity)}>
                 {Object.entries(granularities).map(([id, option]) => (
                   <option key={id} value={id}>{option.label}</option>
                 ))}
@@ -257,13 +275,16 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
             </span>
           </label>
         </div>
-        <button type="button" className="button secondary" onClick={refresh}>Обновить</button>
-      </div>
+        <button type="submit" className="button secondary" disabled={Boolean(periodError)}>
+          {changed ? "Применить" : "Обновить"}
+        </button>
+        {periodError && <p className="error analytics-period-error" role="alert">{periodError}</p>}
+      </form>
       {failed && <p className="state-card error" role="alert">Аналитика временно недоступна. Попробуйте обновить данные.</p>}
       {!data && !failed && <p className="state-card" role="status">Загружаем аналитику…</p>}
       {data && (
         Object.values(data.totals).some(Boolean)
-          ? <Dashboard key={`${days}:${granularity}`} data={data} />
+          ? <Dashboard key={`${query.period.startDate}:${query.period.endDate}:${query.granularity}`} data={data} />
           : <p className="state-card">За выбранный период событий пока нет.</p>
       )}
       <ModelBenchmark />

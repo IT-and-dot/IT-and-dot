@@ -15,6 +15,7 @@ export type AnalyticsMetrics = {
 };
 
 export type AnalyticsGranularity = "hour" | "day" | "week" | "month" | "year";
+export type AnalyticsPeriod = { startDate: string; endDate: string };
 
 export type AnalyticsBucket = AnalyticsMetrics & { start: string };
 
@@ -31,9 +32,11 @@ export type AnalyticsData = {
 };
 
 export async function getAnalytics(
-  projectId: string, days: number, granularity: AnalyticsGranularity, signal: AbortSignal,
+  projectId: string, period: AnalyticsPeriod, granularity: AnalyticsGranularity, signal: AbortSignal,
 ): Promise<AnalyticsData> {
-  const query = new URLSearchParams({ days: String(days), granularity });
+  const query = new URLSearchParams({
+    start_date: period.startDate, end_date: period.endDate, granularity,
+  });
   const response = await fetch(`/api/projects/${projectId}/analytics?${query}`, {
     signal, cache: "no-store",
   });

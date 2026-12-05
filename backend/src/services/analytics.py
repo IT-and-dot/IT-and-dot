@@ -27,11 +27,16 @@ MAX_PERIOD_DAYS = {
     Granularity.month: 1095,
     Granularity.year: 1095,
 }
+MIN_ANALYTICS_DATE = date(1970, 1, 1)
+
+
+class InvalidAnalyticsPeriod(ValueError):
+    pass
 
 DASHBOARD_QUERY = """
 SELECT
     formatDateTime(
-        toDateTime(dateTrunc({granularity:String}, occurred_at, 'Europe/Moscow'), 'Europe/Moscow'),
+        toDateTime64(dateTrunc({granularity:String}, occurred_at, 'Europe/Moscow'), 3, 'Europe/Moscow'),
         '%Y-%m-%dT%H:%i:%S', 'Europe/Moscow'
     ) AS bucket_start,
     if(event_type = 'comparison', model, '') AS comparison_model,
@@ -50,8 +55,8 @@ SELECT
     sumIf(duration_ms, event_type = 'review') AS review_duration_ms
 FROM analytics_events FINAL
 WHERE project_id = {project_id:UInt64}
-    AND occurred_at >= toDateTime({first_day:Date}, 'Europe/Moscow')
-    AND occurred_at < toDateTime({next_day:Date}, 'Europe/Moscow')
+    AND occurred_at >= toDateTime64({first_day:String}, 3, 'Europe/Moscow')
+    AND occurred_at < toDateTime64({next_day:String}, 3, 'Europe/Moscow')
 GROUP BY bucket_start, comparison_model
 ORDER BY bucket_start, comparison_model
 FORMAT JSONEachRow
@@ -120,13 +125,25 @@ def bucket_starts(first_day: date, next_day: date, granularity: Granularity) -> 
 
 def dashboard(
     clickhouse: ClickHouse, project_id: int, days: int, granularity: Granularity = Granularity.day,
+    *, start_date: date | None = None, end_date: date | None = None,
 ) -> AnalyticsDashboard:
     today = datetime.now(MOSCOW).date()
-    first_day = today - timedelta(days=days - 1)
-    next_day = today + timedelta(days=1)
+    if start_date is None and end_date is None:
+        end_date = today
+        start_date = end_date - timedelta(days=days - 1)
+    if start_date is None or end_date is None:
+        raise InvalidAnalyticsPeriod("Выберите даты начала и окончания периода.")
+    if start_date > end_date:
+        raise InvalidAnalyticsPeriod("Дата начала должна быть не позже даты окончания.")
+    if start_date < MIN_ANALYTICS_DATE or end_date > today:
+        raise InvalidAnalyticsPeriod("Выберите даты с 1 января 1970 года по сегодняшний день.")
+    if (end_date - start_date).days + 1 > MAX_PERIOD_DAYS[granularity]:
+        raise InvalidAnalyticsPeriod("Выберите меньший период для этой гранулярности.")
+    first_day = start_date
+    next_day = end_date + timedelta(days=1)
     raw = clickhouse.request(
         DASHBOARD_QUERY, param_project_id=project_id, param_granularity=granularity.value,
-        param_first_day=first_day.isoformat(), param_next_day=next_day.isoformat(),
+        param_first_day=f"{first_day} 00:00:00", param_next_day=f"{next_day} 00:00:00",
     )
     totals: Counter = Counter()
     timeline: dict[datetime, Counter] = defaultdict(Counter)
