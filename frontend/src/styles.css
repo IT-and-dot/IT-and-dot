@@ -567,7 +567,7 @@ p { margin: 0.55rem 0 0; }
   gap: 0.65rem;
 }
 
-.history-run-controls > .button { justify-self: end; }
+.history-run-controls > .button { justify-self: start; }
 .analysis-controls .history + .comparison-composer {
   margin-top: 0.9rem;
   padding-top: 0.9rem;
