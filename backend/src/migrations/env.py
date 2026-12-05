@@ -3,7 +3,7 @@ from sqlalchemy import create_engine, pool
 
 from src.config import database_url
 from src.db import Base
-from src.models import document, processing_job, project  # noqa: F401
+import src.models  # noqa: F401
 
 target_metadata = Base.metadata
 

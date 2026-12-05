@@ -24,7 +24,9 @@ def require_project(session: Session, project_id: int) -> None:
         raise ProjectNotFound()
 
 
-def list_documents(session: Session, project_id: int) -> list[tuple[Document, JobStatus | None]]:
+def list_documents(
+    session: Session, project_id: int
+) -> list[tuple[Document, JobStatus | None, str | None]]:
     require_project(session, project_id)
     return repository.list_documents(session, project_id)
 

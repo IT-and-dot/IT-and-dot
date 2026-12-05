@@ -1,0 +1,68 @@
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..models.processing_job import JobStatus, ProcessingJob
+
+
+@dataclass(frozen=True)
+class Attempt:
+    job_id: int
+    number: int
+
+
+def take_next(session: Session, max_attempts: int) -> Attempt | None:
+    job = session.scalar(
+        select(ProcessingJob)
+        .where(
+            ProcessingJob.document_id.is_not(None),
+            ProcessingJob.status == JobStatus.queued,
+            ProcessingJob.available_at <= func.now(),
+            ProcessingJob.attempt_count < max_attempts,
+        )
+        .order_by(ProcessingJob.available_at, ProcessingJob.id)
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
+    if job is None:
+        return None
+    job.attempt_count += 1
+    job.status = JobStatus.running
+    return Attempt(job.id, job.attempt_count)
+
+
+def running_attempt(session: Session, attempt: Attempt, *, lock: bool = False) -> ProcessingJob | None:
+    query = select(ProcessingJob).where(
+        ProcessingJob.id == attempt.job_id,
+        ProcessingJob.status == JobStatus.running,
+        ProcessingJob.attempt_count == attempt.number,
+    )
+    return session.scalar(query.with_for_update() if lock else query)
+
+
+def fail_or_retry(job: ProcessingJob, message: str, max_attempts: int) -> None:
+    now = datetime.now(timezone.utc)
+    job.last_error = message
+    if job.attempt_count < max_attempts:
+        job.status = JobStatus.queued
+        job.available_at = now + timedelta(seconds=5 * job.attempt_count)
+    else:
+        job.status = JobStatus.failed
+        job.finished_at = now
+
+
+def recover(session: Session, max_attempts: int) -> None:
+    jobs = session.scalars(
+        select(ProcessingJob).where(
+            ProcessingJob.document_id.is_not(None),
+            (ProcessingJob.status == JobStatus.running)
+            | (
+                (ProcessingJob.status == JobStatus.queued)
+                & (ProcessingJob.attempt_count >= max_attempts)
+            ),
+        ).with_for_update()
+    )
+    for job in jobs:
+        fail_or_retry(job, "Предыдущая попытка подготовки прервалась.", max_attempts)

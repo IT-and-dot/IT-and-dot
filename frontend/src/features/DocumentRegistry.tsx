@@ -36,17 +36,28 @@ export function DocumentRegistry({ project, revision, onRegistryChanged }: Props
 
   useEffect(() => {
     const request = new AbortController();
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
-    void listDocuments(projectId, signal)
-      .then((items) => {
+    let timer: number | undefined;
+
+    async function refresh() {
+      try {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+        const items = await listDocuments(projectId, signal);
         if (request.signal.aborted) return;
         setLoadError(false);
         setDocuments(items);
-      })
-      .catch(() => {
+        if (items.some(({ status }) => status === "queued" || status === "running")) {
+          timer = window.setTimeout(() => void refresh(), 2500);
+        }
+      } catch {
         if (!request.signal.aborted) setLoadError(true);
-      });
-    return () => request.abort();
+      }
+    }
+
+    void refresh();
+    return () => {
+      request.abort();
+      window.clearTimeout(timer);
+    };
   }, [projectId, loadAttempt, revision]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -143,6 +154,7 @@ export function DocumentRegistry({ project, revision, onRegistryChanged }: Props
                     <span className="document-status" data-status={document.status ?? "missing"}>
                       {document.status ? statuses[document.status] : "Нет задания"}
                     </span>
+                    {document.preparation_error && <small>{document.preparation_error}</small>}
                   </td>
                   <td>
                     <time dateTime={document.uploaded_at}>

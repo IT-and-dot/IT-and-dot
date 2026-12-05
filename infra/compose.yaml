@@ -30,9 +30,10 @@ services:
       retries: 12
 
   backend:
+    image: ${COMPOSE_PROJECT_NAME}-backend
     build:
       context: ../backend
-    environment:
+    environment: &backend-settings
       <<: *postgres-settings
       POSTGRES_HOST: db
       S3_ENDPOINT_URL: http://s3:8333
@@ -50,6 +51,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  worker:
+    image: ${COMPOSE_PROJECT_NAME}-backend
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      <<: *backend-settings
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-rus+eng}
+      WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-3}
+      WORKER_TIMEOUT_SECONDS: ${WORKER_TIMEOUT_SECONDS:-300}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["python", "-m", "src.worker.main"]
 
   web:
     build:

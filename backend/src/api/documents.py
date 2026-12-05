@@ -31,13 +31,16 @@ class DocumentResponse(BaseModel):
     file_format: DocumentFileFormat
     uploaded_at: datetime
     status: JobStatus | None
+    preparation_error: str | None = None
 
     @field_serializer("id")
     def serialize_id(self, value: int) -> str:
         return str(value)
 
     @classmethod
-    def from_document(cls, document: Document, status: JobStatus | None) -> "DocumentResponse":
+    def from_document(
+        cls, document: Document, status: JobStatus | None, error: str | None = None
+    ) -> "DocumentResponse":
         return cls(
             id=document.id,
             title=document.title,
@@ -45,6 +48,7 @@ class DocumentResponse(BaseModel):
             file_format=document.file_format,
             uploaded_at=document.uploaded_at,
             status=status,
+            preparation_error=error if status == JobStatus.failed else None,
         )
 
 
@@ -54,7 +58,7 @@ def list_documents(project_id: Identifier, session: DatabaseSession) -> list[Doc
         items = service.list_documents(session, project_id)
     except service.ProjectNotFound:
         raise HTTPException(404, "Проект не найден.") from None
-    return [DocumentResponse.from_document(document, status) for document, status in items]
+    return [DocumentResponse.from_document(document, status, error) for document, status, error in items]
 
 
 @router.post("", status_code=201)

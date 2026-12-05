@@ -5,14 +5,16 @@ from ..models.document import Document
 from ..models.processing_job import JobStatus, ProcessingJob
 
 
-def list_documents(session: Session, project_id: int) -> list[tuple[Document, JobStatus | None]]:
+def list_documents(
+    session: Session, project_id: int
+) -> list[tuple[Document, JobStatus | None, str | None]]:
     statement = (
-        select(Document, ProcessingJob.status)
+        select(Document, ProcessingJob.status, ProcessingJob.last_error)
         .outerjoin(ProcessingJob, ProcessingJob.document_id == Document.id)
         .where(Document.project_id == project_id)
         .order_by(Document.uploaded_at.desc(), Document.id.desc())
     )
-    return [(document, status) for document, status in session.execute(statement)]
+    return [(document, status, error) for document, status, error in session.execute(statement)]
 
 
 def get_document(session: Session, project_id: int, document_id: int) -> Document | None:

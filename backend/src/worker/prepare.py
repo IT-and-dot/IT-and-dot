@@ -1,0 +1,117 @@
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from io import BytesIO
+import logging
+import sys
+
+from sqlalchemy.orm import Session
+
+from ..db import session_factory
+from ..llm.claims import ClaimExtractor, ExtractedClaim
+from ..models.claim import Claim
+from ..models.document import Document, DocumentFileFormat
+from ..models.fragment import DocumentFragment
+from ..models.processing_job import JobStatus
+from ..parser.docx import docx_fragments
+from ..parser.fragments import Fragment, ParseError
+from ..parser.pdf import pdf_fragments
+from ..parser.text import txt_fragments
+from ..repositories.processing_jobs import Attempt, running_attempt
+from ..storage.s3 import storage
+
+logger = logging.getLogger(__name__)
+PARSE = {
+    DocumentFileFormat.txt: txt_fragments,
+    DocumentFileFormat.pdf: pdf_fragments,
+    DocumentFileFormat.docx: docx_fragments,
+}
+
+
+@dataclass(frozen=True)
+class PreparedFragment:
+    fragment: DocumentFragment
+    claims: list[ExtractedClaim]
+
+
+def save_fragment(
+    document: Document, ordinal: int, fragment: Fragment, extractor: ClaimExtractor, attempt: Attempt
+) -> PreparedFragment:
+    image_key = None
+    if fragment.image is not None:
+        image_key = (
+            f"projects/{document.project_id}/fragments/{document.id}/"
+            f"{attempt.number}/{ordinal}.png"
+        )
+        storage().put(image_key, BytesIO(fragment.image), len(fragment.image), "image/png")
+    row = DocumentFragment(
+        document_id=document.id, ordinal=ordinal, kind=fragment.kind,
+        section_label=fragment.section, page_number=fragment.page,
+        line_start=fragment.line_start, line_end=fragment.line_end,
+        source_text=fragment.text, image_s3_key=image_key, page_region=fragment.region,
+    )
+    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text else [])
+
+
+def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> None:
+    session.add_all(item.fragment for item in prepared)
+    session.flush()
+    session.add_all(
+        Claim(fragment_id=item.fragment.id, **claim.model_dump())
+        for item in prepared for claim in item.claims
+    )
+
+
+def prepare(attempt: Attempt) -> None:
+    factory = session_factory()
+    with factory() as session:
+        job = running_attempt(session, attempt)
+        if job is None:
+            return
+        document = session.get(Document, job.document_id)
+        if document is None:
+            raise ParseError("Исходный документ отсутствует.")
+        session.expunge(document)
+
+    original = storage().get(document.s3_object_key)
+    try:
+        data = original.body.read()
+    finally:
+        original.body.close()
+
+    extractor = ClaimExtractor()
+    fragments = [
+        save_fragment(document, ordinal, fragment, extractor, attempt)
+        for ordinal, fragment in enumerate(PARSE[document.file_format](data), start=1)
+    ]
+    if not fragments:
+        raise ParseError("В документе не найдено текста или изображений.")
+
+    with factory.begin() as session:
+        job = running_attempt(session, attempt, lock=True)
+        if job is None:
+            return
+        persist_fragments(session, fragments)
+        job.model_ref = extractor.model_ref
+        job.status = JobStatus.succeeded
+        job.finished_at = datetime.now(timezone.utc)
+        job.last_error = None
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO)
+    attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]))
+    try:
+        prepare(attempt)
+    except (ParseError, UnicodeDecodeError) as error:
+        logger.warning("Document preparation rejected job %s (%s)", attempt.job_id, type(error).__name__)
+        return 2
+    except Exception as error:
+        # Provider and parser exceptions can include document text or response payloads.
+        logger.error("Document preparation failed for job %s (%s)", attempt.job_id, type(error).__name__)
+        return 1
+    logger.info("Prepared document for job %s", attempt.job_id)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,68 @@
+import logging
+import os
+import subprocess
+import sys
+import time
+
+from sqlalchemy import text
+
+from ..db import session_factory
+from ..repositories.processing_jobs import Attempt, fail_or_retry, recover, running_attempt, take_next
+
+logger = logging.getLogger(__name__)
+DOCUMENT_WORKER_LOCK = 617934001
+
+
+def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> None:
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "src.worker.prepare", str(attempt.job_id), str(attempt.number)],
+            timeout=timeout, check=False,
+        )
+        if result.returncode == 0:
+            return
+        if result.returncode == 2:
+            message = "Не удалось извлечь содержимое документа."
+            max_attempts = attempt.number
+        else:
+            message = "Не удалось завершить подготовку документа."
+    except subprocess.TimeoutExpired:
+        message = "Истекло время подготовки документа."
+
+    with session_factory().begin() as session:
+        job = running_attempt(session, attempt, lock=True)
+        if job is not None:
+            fail_or_retry(job, message, max_attempts)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    max_attempts = int(os.getenv("WORKER_MAX_ATTEMPTS", "3"))
+    timeout = int(os.getenv("WORKER_TIMEOUT_SECONDS", "300"))
+    if max_attempts < 1 or timeout < 1:
+        raise ValueError("Worker timeout and attempt limit must be positive")
+
+    factory = session_factory()
+    with factory.kw["bind"].connect() as lock:
+        acquired = lock.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": DOCUMENT_WORKER_LOCK})
+        lock.commit()
+        if not acquired:
+            logger.info("A document worker is already running")
+            return
+
+        with factory.begin() as session:
+            recover(session, max_attempts)
+        while True:
+            # Stop if the session holding the advisory lock has been lost.
+            lock.execute(text("SELECT 1"))
+            lock.commit()
+            with factory.begin() as session:
+                attempt = take_next(session, max_attempts)
+            if attempt is None:
+                time.sleep(2)
+            else:
+                run_attempt(attempt, timeout, max_attempts)
+
+
+if __name__ == "__main__":
+    main()

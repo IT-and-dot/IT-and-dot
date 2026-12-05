@@ -7,6 +7,7 @@ export type ProjectDocument = {
   file_format: "pdf" | "docx" | "txt";
   uploaded_at: string;
   status: JobStatus | null;
+  preparation_error: string | null;
 };
 
 function endpoint(projectId: string): string {
