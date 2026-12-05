@@ -115,31 +115,28 @@ export function ProjectsPage() {
       <main>
         <header className="page-heading">
           <div className="heading-art" aria-hidden="true"><span /><span /><span /></div>
-          <div className="heading-copy">
-            {active && <p className="heading-project">{active.name}</p>}
-            <h1>{views[view].title}</h1>
+          <h1>{views[view].title}</h1>
+          <div className="project-switch">
+            <label className="field">
+              <span>Текущий проект</span>
+              <span className="select-field">
+                <Icon name="folder" />
+                <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
+                  onChange={(event) => choose(event.target.value)}>
+                  {!projects?.length && <option value="">Выберите проект</option>}
+                  {projects?.map((project) => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  ))}
+                </select>
+              </span>
+            </label>
+            {projects?.length ? (
+              <button type="button" className="button secondary" onClick={showProjectForm}>
+                <Icon name="plus" /> Новый проект
+              </button>
+            ) : null}
           </div>
         </header>
-        <div className="project-switch">
-          <label className="field">
-            <span>Текущий проект</span>
-            <span className="select-field">
-              <Icon name="folder" />
-              <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
-                onChange={(event) => choose(event.target.value)}>
-                {!projects?.length && <option value="">Выберите проект</option>}
-                {projects?.map((project) => (
-                  <option key={project.id} value={project.id}>{project.name}</option>
-                ))}
-              </select>
-            </span>
-          </label>
-          {projects?.length ? (
-            <button type="button" className="button secondary" onClick={showProjectForm}>
-              <Icon name="plus" /> Новый проект
-            </button>
-          ) : null}
-        </div>
         {projects === null && !loadError && <p className="state-card" role="status">Загружаем проекты…</p>}
         {loadError && (
           <div className="state-card">
