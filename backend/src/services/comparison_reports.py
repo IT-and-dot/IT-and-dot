@@ -19,10 +19,11 @@ from reportlab.platypus import Image as PdfImage, Paragraph, SimpleDocTemplate
 if TYPE_CHECKING:
     from ..api.comparisons import ComparisonDetail, EvidenceResponse, ImageEvidenceResponse
 
-ReportFormat = Literal["pdf", "docx"]
+ReportFormat = Literal["pdf", "docx", "txt"]
 MEDIA_TYPES: dict[ReportFormat, str] = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "txt": "text/plain",
 }
 
 OUTCOMES = {
@@ -97,7 +98,7 @@ def render_evidence_image(content: bytes, source: "ImageEvidenceResponse") -> Re
 
 
 def report_blocks(
-    detail: "ComparisonDetail", image_content: Callable[[str, int], bytes],
+    detail: "ComparisonDetail", image_content: Callable[[str, int], bytes] | None,
 ) -> Iterator[ReportText | ReportImage]:
     yield ReportText(TITLE, "Title")
     yield ReportText(f"Сравнение № {detail.id}. Дата анализа {detail.analysis_date:%d.%m.%Y}.")
@@ -138,7 +139,10 @@ def report_blocks(
                 yield ReportText(source.quote, "Quote")
             else:
                 yield ReportText(label, "Heading 2")
-                yield render_evidence_image(image_content(finding.id, source.position), source)
+                if image_content is None:
+                    yield ReportText(f"Изображение. Областей с отличиями: {len(source.highlight_regions)}.")
+                else:
+                    yield render_evidence_image(image_content(finding.id, source.position), source)
         if finding.cause_hypothesis:
             yield ReportText("Возможная причина", "Heading 2")
             yield ReportText(finding.cause_hypothesis)
@@ -221,5 +225,9 @@ def build_report(
     detail: "ComparisonDetail", report_format: ReportFormat,
     image_content: Callable[[str, int], bytes],
 ) -> bytes:
+    if report_format == "txt":
+        paragraphs = (INVALID_XML.sub("", block.text) for block in report_blocks(detail, None)
+                      if isinstance(block, ReportText))
+        return ("\n\n".join(paragraphs) + "\n").encode("utf-8")
     blocks = report_blocks(detail, image_content)
     return render_pdf(blocks) if report_format == "pdf" else render_docx(blocks)

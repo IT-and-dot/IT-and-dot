@@ -50,6 +50,7 @@ export function ReportDownload({ projectId, detail }: { projectId: string; detai
             }}>
             <option value="pdf">PDF</option>
             <option value="docx">Word (DOCX)</option>
+            <option value="txt">TXT</option>
             <option value="json">JSON</option>
           </select>
           <button type="submit" className="button" disabled={downloading}>

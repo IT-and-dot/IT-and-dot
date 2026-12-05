@@ -76,7 +76,7 @@ export type ComparisonDetail = ComparisonRun & {
   findings: Finding[];
   document_analysis: DocumentAnalysis[];
 };
-export type ReportFormat = "pdf" | "docx" | "json";
+export type ReportFormat = "pdf" | "docx" | "txt" | "json";
 
 function endpoint(projectId: string): string {
   return "/api/projects/" + encodeURIComponent(projectId) + "/comparisons";
