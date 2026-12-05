@@ -177,7 +177,7 @@ function Dashboard({ data }: { data: AnalyticsData }) {
           <div className="analytics-card-heading">
             <h2>
               Время обработки{" "}
-              <span className="analytics-heading-note">(среднее время от постановки задания до успешного завершения)</span>
+              <span className="analytics-heading-note">(среднее время от постановки задания до завершения)</span>
             </h2>
             <Icon name="clock" />
           </div>
@@ -186,8 +186,6 @@ function Dashboard({ data }: { data: AnalyticsData }) {
               <dd>{averageDuration(totals.preparation_duration_ms, totals.preparations)}</dd></div>
             <div><dt>Сравнение документов</dt>
               <dd>{averageDuration(totals.comparison_duration_ms, totals.comparisons)}</dd></div>
-            <div><dt>Заданий с повторной попыткой</dt><dd>{integer.format(totals.retried_jobs)}</dd></div>
-            <div><dt>Заданий завершилось ошибкой</dt><dd>{integer.format(totals.failed_jobs)}</dd></div>
           </dl>
         </section>
         <ReviewBreakdown totals={totals} />
