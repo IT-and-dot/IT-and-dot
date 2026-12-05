@@ -1,0 +1,94 @@
+{
+  "coverage": "selected_checks",
+  "documents": {
+    "2022-0064": {
+      "file": "EASA_AD_2022_0064_superseded.pdf",
+      "source_url": "https://ad.easa.europa.eu/ad/2022-0064",
+      "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2022_0064_superseded.pdf/AD_2022-0064_1",
+      "sha256": "ed8ce2ac28af4628f1bcbe7cc97c11543c297ea3568cc6de4091c1b5710bb9fb",
+      "effective_from": "2022-04-22",
+      "anchors": {
+        "tld_revision": {"page": 1, "section": "Definitions", "quote": "Time Limits Document (TLD) Revision 20"},
+        "life_limit": {"page": 2, "section": "(1.1)", "quote": "before exceeding the applicable life limit"},
+        "amp_deadline": {"page": 2, "section": "(3)", "quote": "Within 12 months after the effective date"}
+      }
+    },
+    "2022-0201": {
+      "file": "EASA_AD_2022_0201_superseded.pdf",
+      "source_url": "https://ad.easa.europa.eu/ad/2022-0201",
+      "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2022_0201_superseded.pdf/AD_2022-0201_1",
+      "sha256": "e54ce6047403709fa9b8bb581ac24cfc0dd1752f91a1061233406dc0dc355363",
+      "effective_from": "2022-10-10",
+      "anchors": {
+        "tld_revision": {"page": 1, "section": "Definitions", "quote": "Time Limits Document (TLD) Revision 21"},
+        "life_limit": {"page": 2, "section": "(1.1)", "quote": "before exceeding the applicable life limit"},
+        "amp_deadline": {"page": 2, "section": "(3)", "quote": "Within 12 months after the effective date"},
+        "credit": {"page": 3, "section": "(4)", "quote": "a previous TLD revision"}
+      }
+    },
+    "2024-0053": {
+      "file": "EASA_AD_2024_0053.pdf",
+      "source_url": "https://ad.easa.europa.eu/ad/2024-0053",
+      "pdf_url": "https://ad.easa.europa.eu/blob/EASA_AD_2024_0053.pdf/AD_2024-0053_1",
+      "sha256": "fda202cbdb33ca2f7955d597eccadcdb5c86d836424dcb8051287105f0551a7a",
+      "effective_from": "2024-03-08",
+      "anchors": {
+        "tld_revision": {"page": 1, "section": "Definitions", "quote": "Time Limits Document (TLD) Revision 22"},
+        "life_limit": {"page": 2, "section": "(1.1)", "quote": "before exceeding the applicable life limit"},
+        "amp_deadline": {"page": 3, "section": "(3)", "quote": "Within 12 months after the effective date"},
+        "credit": {"page": 3, "section": "(4)", "quote": "ATR 72 TLD at Revision 21"}
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "easa_2022_0064_to_2022_0201",
+      "left": "2022-0064",
+      "right": "2022-0201",
+      "targets": [
+        {
+          "anchor": "amp_deadline",
+          "expected_outcome": "compatible",
+          "reason": "В пункте (3) сохранена длительность 12 месяцев. Отсчёт начинается с даты вступления в силу каждой директивы."
+        },
+        {
+          "anchor": "life_limit",
+          "expected_outcome": "compatible",
+          "reason": "Текст пункта (1.1) задаёт ту же связь с применимым предельным ресурсом. Значения ресурса в приложениях к директивам этим выводом не оцениваются."
+        },
+        {
+          "anchor": "tld_revision",
+          "expected_outcome": "revision_changed",
+          "reason": "Ссылка на базовую редакцию ATR 72 TLD изменилась с 20 на 21. Замена директивы указана на первой странице нового документа."
+        }
+      ]
+    },
+    {
+      "id": "easa_2022_0201_to_2024_0053",
+      "left": "2022-0201",
+      "right": "2024-0053",
+      "targets": [
+        {
+          "anchor": "amp_deadline",
+          "expected_outcome": "compatible",
+          "reason": "В пункте (3) сохранена длительность 12 месяцев. Даты начала отсчёта у директив разные."
+        },
+        {
+          "anchor": "life_limit",
+          "expected_outcome": "compatible",
+          "reason": "Текст пункта (1.1) задаёт ту же связь с применимым предельным ресурсом. Значения ресурса в приложениях к директивам этим выводом не оцениваются."
+        },
+        {
+          "anchor": "tld_revision",
+          "expected_outcome": "revision_changed",
+          "reason": "Ссылка на базовую редакцию ATR 72 TLD изменилась с 21 на 22. Замена директивы указана на первой странице нового документа."
+        },
+        {
+          "anchor": "credit",
+          "expected_outcome": "revision_changed",
+          "reason": "Пункт (4) новой директивы явно называет редакцию 21 вместо общей ссылки на предыдущую редакцию. Размечено уточнение ссылки в формулировке."
+        }
+      ]
+    }
+  ]
+}
