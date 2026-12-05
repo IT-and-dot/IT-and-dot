@@ -3,30 +3,6 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 SCALAR_NUMBER = re.compile(r"[+-]?(?:0|[1-9][0-9]*)(?:[.,][0-9]+)?")
-UNIT_GROUPS = {
-    "мм": ("мм", "миллиметр", "миллиметра", "миллиметров"),
-    "см": ("см", "сантиметр", "сантиметра", "сантиметров"),
-    "м": ("м", "метр", "метра", "метров"),
-    "па": ("па", "паскаль", "паскаля", "паскалей"),
-    "кпа": ("кпа",),
-    "мпа": ("мпа",),
-    "бар": ("бар", "бара", "баров"),
-    "°C": ("°c", "°с"),
-    "%": ("%",),
-    "грамм": ("г", "грамм", "грамма", "граммов"),
-    "кг": ("кг", "килограмм", "килограмма", "килограммов"),
-}
-FACTORS = {
-    "мм": ("length", Decimal("0.001")),
-    "см": ("length", Decimal("0.01")),
-    "м": ("length", Decimal(1)),
-    "па": ("pressure", Decimal(1)),
-    "кпа": ("pressure", Decimal(1000)),
-    "мпа": ("pressure", Decimal(1000000)),
-    "бар": ("pressure", Decimal(100000)),
-    "грамм": ("mass", Decimal("0.001")),
-    "кг": ("mass", Decimal(1)),
-}
 
 
 def scalar(value: object, *, allow_string: bool = True) -> Decimal | None:
@@ -45,16 +21,6 @@ def scalar(value: object, *, allow_string: bool = True) -> Decimal | None:
 class Interval:
     lower: Decimal | None
     upper: Decimal | None
-
-    def scaled(self, factor: Decimal) -> "Interval":
-        return Interval(
-            None if self.lower is None else self.lower * factor,
-            None if self.upper is None else self.upper * factor,
-        )
-
-    def disjoint(self, other: "Interval") -> bool:
-        return ((self.upper is not None and other.lower is not None and self.upper < other.lower)
-                or (other.upper is not None and self.lower is not None and other.upper < self.lower))
 
     def label(self) -> str:
         def number(value: Decimal) -> str:

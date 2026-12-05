@@ -32,7 +32,7 @@ class TextFragmentsTest(TestCase):
 
     def test_shared_claim_is_saved_once(self):
         quote = "Фильтр заменяют каждые 12 месяцев."
-        claim = ExtractedClaim(entity="фильтр", attribute="интервал замены", value=12, quote=quote)
+        claim = ExtractedClaim(entity="фильтр", attribute="интервал замены", value=12, unit=None, modality=None, conditions=None, quote=quote)
         condition = "Только при штатной эксплуатации."
         enriched = claim.model_copy(update={"conditions": condition})
         left = DocumentFragment(id=1, kind=FragmentKind.text, source_text="Подготовка завершена. " + quote)

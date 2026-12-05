@@ -15,9 +15,9 @@ from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
 from ..services import comparisons as service
 from ..services.comparison_reports import MEDIA_TYPES, ReportFormat, build_report
-from ..services.comparison_rules import DURATION_LABELS, UNITS, normalize
 from ..services.numeric_constraints import stored_interval
 from ..services.documents import ProjectNotFound, require_project
+from ..services.value_labels import DURATION_LABELS, UNITS, normalize
 from ..storage.s3 import StorageError, storage
 from .documents import DatabaseSession, Identifier, stream_object
 

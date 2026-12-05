@@ -27,8 +27,11 @@ def get_run(session: Session, project_id: int, comparison_id: int):
 
 
 def selected_documents(session: Session, project_id: int, document_ids: list[int]):
+    has_text = select(DocumentFragment.id).where(
+        DocumentFragment.document_id == Document.id, DocumentFragment.source_text.is_not(None),
+    ).exists()
     return session.execute(
-        select(Document.id, ProcessingJob.status)
+        select(Document.id, ProcessingJob.status, ProcessingJob.model_ref, has_text.label("has_text"))
         .outerjoin(ProcessingJob, ProcessingJob.document_id == Document.id)
         .where(Document.project_id == project_id, Document.id.in_(document_ids))
     ).all()

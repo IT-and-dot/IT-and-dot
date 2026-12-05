@@ -7,6 +7,7 @@ import sys
 from sqlalchemy.orm import Session
 
 from ..db import session_factory
+from ..llm.chat import ModelConfigurationError
 from ..llm.claims import ClaimExtractor, ExtractedClaim
 from ..models.claim import Claim
 from ..models.document import Document, DocumentFileFormat
@@ -35,7 +36,7 @@ class PreparedFragment:
 
 
 def save_fragment(
-    document: Document, ordinal: int, fragment: Fragment, extractor: ClaimExtractor, attempt: Attempt
+    document: Document, ordinal: int, fragment: Fragment, extractor: ClaimExtractor | None, attempt: Attempt
 ) -> PreparedFragment:
     image_key = None
     if fragment.image is not None:
@@ -50,7 +51,7 @@ def save_fragment(
         line_start=fragment.line_start, line_end=fragment.line_end,
         source_text=fragment.text, image_s3_key=image_key, page_region=fragment.region,
     )
-    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text else [], fragment.overlap)
+    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text and extractor is not None else [], fragment.overlap)
 
 
 def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> None:
@@ -100,11 +101,12 @@ def prepare(attempt: Attempt) -> None:
     finally:
         original.body.close()
 
-    extractor = ClaimExtractor()
-    fragments = [
-        save_fragment(document, ordinal, fragment, extractor, attempt)
-        for ordinal, fragment in enumerate(PARSE[document.file_format](data), start=1)
-    ]
+    extractor = None
+    fragments = []
+    for ordinal, fragment in enumerate(PARSE[document.file_format](data), start=1):
+        if fragment.text and extractor is None:
+            extractor = ClaimExtractor()
+        fragments.append(save_fragment(document, ordinal, fragment, extractor, attempt))
     if not fragments:
         raise ParseError("В документе не найдено текста или изображений.")
 
@@ -113,7 +115,7 @@ def prepare(attempt: Attempt) -> None:
         if job is None:
             return
         persist_fragments(session, fragments)
-        job.model_ref = extractor.model_ref
+        job.model_ref = extractor.model_ref if extractor is not None else None
         job.status = JobStatus.succeeded
         job.finished_at = datetime.now(timezone.utc)
         job.last_error = None
@@ -124,6 +126,9 @@ def main() -> int:
     attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]))
     try:
         prepare(attempt)
+    except ModelConfigurationError:
+        logger.warning("Document preparation requires a configured model")
+        return 3
     except (ParseError, UnicodeDecodeError) as error:
         logger.warning("Document preparation rejected job %s (%s)", attempt.job_id, type(error).__name__)
         return 2

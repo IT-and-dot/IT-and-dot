@@ -1,9 +1,9 @@
 from sqlalchemy.orm import Session
 
+from ..llm.comparison import MODEL_RULESET_VERSION
 from ..models.comparison import Comparison, FindingOutcome, FindingReview, ReviewDecision
 from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
-from .comparison_rules import CONSTRAINT_RULESET_VERSION
 from .documents import require_project
 
 
@@ -52,8 +52,10 @@ def create_comparison(
         documents = repository.selected_documents(session, project_id, document_ids)
         if len(documents) != len(document_ids):
             raise InvalidComparison("Выберите документы из текущего проекта.")
-        if any(status != JobStatus.succeeded for _, status in documents):
+        if any(row.status != JobStatus.succeeded for row in documents):
             raise InvalidComparison("Дождитесь завершения обработки выбранных документов.")
-        comparison = Comparison(project_id=project_id, ruleset_version=CONSTRAINT_RULESET_VERSION)
+        if any(row.has_text and not row.model_ref for row in documents):
+            raise InvalidComparison("Загрузите заново выбранные документы, подготовленные без языковой модели.")
+        comparison = Comparison(project_id=project_id, ruleset_version=MODEL_RULESET_VERSION)
         job = repository.add_run(session, comparison, document_ids)
     return comparison, job

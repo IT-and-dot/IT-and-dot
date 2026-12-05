@@ -101,7 +101,7 @@ def report_blocks(
 ) -> Iterator[ReportText | ReportImage]:
     yield ReportText(TITLE, "Title")
     yield ReportText(f"Сравнение № {detail.id}. Дата анализа {detail.analysis_date:%d.%m.%Y}.")
-    yield ReportText(f"Набор правил {detail.ruleset_version}.")
+    yield ReportText(f"Версия анализа {detail.ruleset_version}.")
     yield ReportText("Документы", "Heading 1")
     analysis = {row.document_id: row for row in detail.document_analysis}
     for number, document in enumerate(detail.documents, start=1):
@@ -127,7 +127,8 @@ def report_blocks(
         title = attribute[:1].upper() + attribute[1:] if attribute else KINDS[finding.kind]
         yield ReportText(f"{number}. {title}", "Heading 2")
         yield ReportText(f"{OUTCOMES[finding.outcome]}. {finding.explanation}")
-        yield ReportText(f"Правило {finding.rule_code}.")
+        yield ReportText("Вывод языковой модели." if finding.rule_code == "llm_comparison"
+                         else f"Правило {finding.rule_code}.")
         for source in finding.evidence:
             label = source_label(source)
             if hasattr(source, "quote"):

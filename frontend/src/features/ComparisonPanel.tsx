@@ -180,10 +180,12 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
       <div className="finding-explanation">
         <h3>Логика решения</h3>
         <p>{finding.explanation}</p>
-        <details className="rule-details">
-          <summary>Правило сравнения</summary>
-          <code>{finding.rule_code}</code>
-        </details>
+        {finding.rule_code === "llm_comparison" ? <small>Вывод языковой модели</small> : (
+          <details className="rule-details">
+            <summary>Правило сравнения</summary>
+            <code>{finding.rule_code}</code>
+          </details>
+        )}
       </div>
       {showAdvice && (
         <div className="finding-advice-grid">
