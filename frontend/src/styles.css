@@ -88,6 +88,18 @@ input:not([type="checkbox"]), select, textarea {
   background: #fff;
   color: var(--ink);
   font-weight: 500;
+  transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+
+:is(input:not([type="checkbox"], [type="file"]), select, textarea):focus {
+  border-color: #1687b1;
+  box-shadow: 0 0 0 3px rgb(22 135 177 / 14%), 0 0 12px rgb(22 135 177 / 17%);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input:not([type="checkbox"]), select, textarea { transition: none; }
 }
 
 .project-switch {
@@ -99,6 +111,21 @@ input:not([type="checkbox"]), select, textarea {
 }
 
 .project-switch .field { width: min(21rem, 100%); }
+
+#active-project {
+  appearance: none;
+  padding-inline-end: 2.35rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6' fill='none' stroke='%23101c2c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 1rem;
+  text-overflow: ellipsis;
+}
+
+@media (forced-colors: active) {
+  #active-project { appearance: auto; background-image: none; padding-inline-end: 0.72rem; }
+  :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus { outline-color: Highlight; }
+}
 
 .workspace-nav {
   display: flex;
