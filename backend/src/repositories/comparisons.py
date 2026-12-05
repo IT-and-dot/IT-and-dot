@@ -1,4 +1,4 @@
-from sqlalchemy import and_, select
+from sqlalchemy import and_, distinct, func, select
 from sqlalchemy.orm import Session
 
 from ..models.claim import Claim
@@ -54,6 +54,23 @@ def run_documents(session: Session, project_id: int, comparison_ids: list[int]):
         .where(ComparisonDocument.comparison_id.in_(comparison_ids), Document.project_id == project_id)
         .order_by(Document.id)
     ).all()
+
+
+def document_analysis_counts(session: Session, comparison: Comparison) -> dict[int, tuple[int, int, int]]:
+    rows = session.execute(
+        select(
+            Document.id,
+            func.count(distinct(DocumentFragment.id)).filter(DocumentFragment.source_text.is_not(None)),
+            func.count(Claim.id),
+            func.count(distinct(DocumentFragment.id)).filter(DocumentFragment.image_s3_key.is_not(None)),
+        )
+        .join(ComparisonDocument, ComparisonDocument.document_id == Document.id)
+        .outerjoin(DocumentFragment, DocumentFragment.document_id == Document.id)
+        .outerjoin(Claim, Claim.fragment_id == DocumentFragment.id)
+        .where(ComparisonDocument.comparison_id == comparison.id, Document.project_id == comparison.project_id)
+        .group_by(Document.id)
+    )
+    return {document_id: (text, claims, images) for document_id, text, claims, images in rows}
 
 
 def comparison_claims(session: Session, comparison: Comparison):

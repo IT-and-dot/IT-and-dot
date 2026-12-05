@@ -112,8 +112,16 @@ class FindingResponse(BaseModel):
     reviews: list[ReviewResponse]
 
 
+class DocumentAnalysis(BaseModel):
+    document_id: str
+    text_fragments: int
+    extracted_claims: int
+    images: int
+
+
 class ComparisonDetail(ComparisonSummary):
     findings: list[FindingResponse]
+    document_analysis: list[DocumentAnalysis]
 
 
 def document_response(document: Document) -> ComparedDocument:
@@ -203,7 +211,14 @@ def comparison_detail(
         session, project_id, [comparison_id],
     )]
     findings: list[FindingResponse] = []
+    document_analysis: list[DocumentAnalysis] = []
     if job.status == JobStatus.succeeded:
+        counts = repository.document_analysis_counts(session, comparison)
+        for document in documents:
+            text, claims, images = counts[int(document.id)]
+            document_analysis.append(DocumentAnalysis(
+                document_id=document.id, text_fragments=text, extracted_claims=claims, images=images,
+            ))
         reviews: dict[int, list[ReviewResponse]] = defaultdict(list)
         for review in repository.run_reviews(session, comparison_id):
             reviews[review.finding_id].append(ReviewResponse.from_review(review))
@@ -256,7 +271,11 @@ def comparison_detail(
             for finding in repository.run_findings(session, comparison_id)
         ]
 
-    return ComparisonDetail(**summary(comparison, job, documents).model_dump(), findings=findings)
+    return ComparisonDetail(
+        **summary(comparison, job, documents).model_dump(),
+        findings=findings,
+        document_analysis=document_analysis,
+    )
 
 
 @router.get("/{comparison_id}/report/{report_format}", response_model=None)

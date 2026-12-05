@@ -204,6 +204,57 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
   );
 }
 
+function DocumentAnalysisSummary({ detail }: { detail: ComparisonDetail }) {
+  const analysis = detail.document_analysis;
+  const empty = detail.findings.length === 0;
+  const inconclusive = detail.findings.every(({ outcome }) => outcome === "insufficient_data");
+  const hasText = analysis.some(({ text_fragments }) => text_fragments > 0);
+  const hasTextFindings = detail.findings.some(({ evidence }) =>
+    evidence.some((source) => "quote" in source)
+  );
+  const withoutClaims = analysis.filter(({ text_fragments, extracted_claims }) =>
+    text_fragments > 0 && extracted_claims === 0
+  ).length;
+
+  return (
+    <section className="card" aria-labelledby="document-analysis-title">
+      <div className="section-heading">
+        <h2 id="document-analysis-title">Данные для сравнения</h2>
+        {inconclusive && <span className="status" data-status="insufficient_data">Недостаточно данных</span>}
+      </div>
+      {empty && <p>Сопоставимых требований и изображений не найдено.</p>}
+      {hasText && !hasTextFindings && <p><strong>Недостаточно данных для сравнения текста.</strong> Сопоставимых требований нет.</p>}
+      {withoutClaims > 0 && <p>Файлов, из которых прочитан текст, но не извлечено требований — {withoutClaims}.</p>}
+      <p className="muted">Выводы относятся только к сопоставленным требованиям и изображениям.</p>
+      <details open={empty || withoutClaims > 0}>
+        <summary>Извлечённые данные по файлам</summary>
+        <div className="table-scroll">
+          <table className="registry">
+            <thead>
+              <tr>
+                <th scope="col">Документ</th>
+                <th scope="col">Текстовые фрагменты</th>
+                <th scope="col">Требования</th>
+                <th scope="col">Изображения</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analysis.map((row) => (
+                <tr key={row.document_id}>
+                  <th scope="row">{detail.documents.find(({ id }) => id === row.document_id)?.name ?? row.document_id}</th>
+                  <td>{row.text_fragments}</td>
+                  <td>{row.extracted_claims}</td>
+                  <td>{row.images}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  );
+}
+
 function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
   projectId: string; detail: ComparisonDetail;
 }) {
@@ -218,44 +269,40 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
 
   return (
     <>
-      <section className="card findings-index" aria-labelledby="findings-title">
+      <DocumentAnalysisSummary detail={detail} />
+      {findings.length > 0 && <section className="card findings-index" aria-labelledby="findings-title">
         <div className="section-heading">
           <h2 id="findings-title">Результаты анализа</h2>
-          {!!findings.length && <span className="count-pill">Находок · {findings.length}</span>}
+          <span className="count-pill">Находок · {findings.length}</span>
         </div>
-        {!!findings.length && (
-          <>
-            <div className="finding-filters">
-              <label className="field">
-                <span>Тип требования</span>
-                <select value={type} onChange={(event) => setType(event.target.value)}>
-                  <option value="">Все типы</option>
-                  {types.map((kind) => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
-                </select>
-              </label>
-              <label className="field">
-                <span>Вывод</span>
-                <select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
-                  <option value="">Все выводы</option>
-                  {Object.entries(outcomeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="finding-list" aria-label="Находки">
-              {visible.map((finding) => (
-                <button type="button" className="finding-choice" key={finding.id}
-                  aria-pressed={finding.id === selected?.id} onClick={() => setPickedId(finding.id)}>
-                  <span className="status" data-status={finding.outcome}>{findingOutcomeLabel(finding)}</span>
-                  <strong>{findingTitle(finding)}</strong>
-                  <small>{finding.evidence.map(({ document }) => document.name).join(" · ")}</small>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        {findings.length === 0 && <p className="muted">Сопоставимых требований и изображений не найдено.</p>}
-        {findings.length > 0 && !visible.length && <p className="muted">По этим фильтрам ничего не найдено.</p>}
-      </section>
+        <div className="finding-filters">
+          <label className="field">
+            <span>Тип требования</span>
+            <select value={type} onChange={(event) => setType(event.target.value)}>
+              <option value="">Все типы</option>
+              {types.map((kind) => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>Вывод</span>
+            <select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+              <option value="">Все выводы</option>
+              {Object.entries(outcomeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="finding-list" aria-label="Находки">
+          {visible.map((finding) => (
+            <button type="button" className="finding-choice" key={finding.id}
+              aria-pressed={finding.id === selected?.id} onClick={() => setPickedId(finding.id)}>
+              <span className="status" data-status={finding.outcome}>{findingOutcomeLabel(finding)}</span>
+              <strong>{findingTitle(finding)}</strong>
+              <small>{finding.evidence.map(({ document }) => document.name).join(" · ")}</small>
+            </button>
+          ))}
+        </div>
+        {!visible.length && <p className="muted">По этим фильтрам ничего не найдено.</p>}
+      </section>}
       {selected && <FindingDetail key={selected.id} projectId={projectId} comparisonId={detail.id}
         finding={selected} onSaved={onSaved} onReload={onReload} />}
     </>
@@ -452,6 +499,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
             { label: "Найдено расхождений", value: active.findings.filter(({ outcome }) => outcome === "conflict").length, icon: "warning" },
             { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length, icon: "analysis" },
           ]} />
+          <DocumentAnalysisSummary detail={active} />
           <ReviewJournal findings={active.findings} describe={findingTitle} />
           <ReportDownload key={projectId + "/" + active.id} projectId={projectId} detail={active} />
         </>

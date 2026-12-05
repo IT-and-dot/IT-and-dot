@@ -103,12 +103,24 @@ def report_blocks(
     yield ReportText(f"Сравнение № {detail.id}. Дата анализа {detail.analysis_date:%d.%m.%Y}.")
     yield ReportText(f"Набор правил {detail.ruleset_version}.")
     yield ReportText("Документы", "Heading 1")
+    analysis = {row.document_id: row for row in detail.document_analysis}
     for number, document in enumerate(detail.documents, start=1):
         yield ReportText(f"{number}. {document.name}")
+        row = analysis.get(document.id)
+        if row is not None:
+            yield ReportText(
+                f"Текстовых фрагментов — {row.text_fragments}, извлечённых требований — "
+                f"{row.extracted_claims}, изображений — {row.images}."
+            )
+    if any(row.text_fragments for row in detail.document_analysis) and not any(
+        hasattr(source, "quote") for finding in detail.findings for source in finding.evidence
+    ):
+        yield ReportText("Недостаточно данных для сравнения текста. Сопоставимых требований нет.")
+    yield ReportText("Выводы относятся только к сопоставленным требованиям и изображениям.")
 
     yield ReportText("Находки", "Heading 1")
     if not detail.findings:
-        yield ReportText("Сопоставимых требований и изображений не найдено.")
+        yield ReportText("Недостаточно данных для вывода. Сопоставимых требований и изображений не найдено.")
     for number, finding in enumerate(detail.findings, start=1):
         attribute = next((source.attribute.strip() for source in finding.evidence
                           if hasattr(source, "attribute") and source.attribute.strip()), "")
