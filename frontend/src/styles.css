@@ -899,6 +899,8 @@ p { margin: 0.55rem 0 0; }
   margin-bottom: 0.85rem;
 }
 .analytics-card-heading h2 { font-size: 1.1rem; margin: 0; }
+.analytics-card-heading h2:has(.analytics-heading-note) { flex: 1; }
+.analytics-heading-note { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 .analytics-card-heading svg { width: 1.3rem; height: 1.3rem; color: var(--accent); }
 .analytics-subtle { margin: 0; }
 .analytics-chart-key, .analytics-chart-detail { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }

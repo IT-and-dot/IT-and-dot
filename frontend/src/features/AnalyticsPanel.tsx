@@ -174,7 +174,13 @@ function Dashboard({ data }: { data: AnalyticsData }) {
       <Timeline values={data.buckets} granularity={data.granularity} />
       <div className="analytics-columns">
         <section className="analytics-card">
-          <div className="analytics-card-heading"><h2>Время обработки</h2><Icon name="clock" /></div>
+          <div className="analytics-card-heading">
+            <h2>
+              Время обработки{" "}
+              <span className="analytics-heading-note">(среднее время от постановки задания до успешного завершения)</span>
+            </h2>
+            <Icon name="clock" />
+          </div>
           <dl className="analytics-detail-list">
             <div><dt>Подготовка документа</dt>
               <dd>{averageDuration(totals.preparation_duration_ms, totals.preparations)}</dd></div>
@@ -183,7 +189,6 @@ function Dashboard({ data }: { data: AnalyticsData }) {
             <div><dt>Заданий с повторной попыткой</dt><dd>{integer.format(totals.retried_jobs)}</dd></div>
             <div><dt>Заданий завершилось ошибкой</dt><dd>{integer.format(totals.failed_jobs)}</dd></div>
           </dl>
-          <p className="analytics-subtle">Среднее время от постановки задания до успешного завершения.</p>
         </section>
         <ReviewBreakdown totals={totals} />
       </div>
