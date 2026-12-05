@@ -107,10 +107,10 @@ input:not([type="checkbox"]), select, textarea {
   align-items: end;
   flex-wrap: wrap;
   gap: 0.55rem 0.7rem;
-  width: min(100%, 31rem);
+  margin-bottom: 1rem;
 }
 
-.project-switch .field { flex: 1 1 11rem; }
+.project-switch .field { width: min(21rem, 100%); }
 
 #active-project, #active-comparison, .report-actions select {
   appearance: none;
@@ -211,9 +211,10 @@ main {
 .page-heading {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   display: grid;
-  align-items: center;
-  gap: 1.15rem 2rem;
+  align-content: end;
+  min-height: 10rem;
   margin-bottom: 1rem;
   padding: clamp(1.05rem, 2.8vw, 2rem);
   background: linear-gradient(111deg, #fff 32%, #e8f4ff 100%);
@@ -221,36 +222,21 @@ main {
   border-radius: 1.25rem;
 }
 
-.page-heading > h1, .project-switch { position: relative; }
-.page-heading > h1 { font-size: clamp(1.95rem, 3.2vw, 2.85rem); }
+.heading-copy { position: relative; z-index: 1; }
 
-@media (min-width: 67rem) {
-  .page-heading { grid-template-columns: minmax(0, 1fr) minmax(24rem, 31rem); }
-  .page-heading > h1 { align-self: end; padding-block-end: 0.25rem; }
+.heading-copy .heading-project {
+  margin: 0 0 0.45rem;
+  font-weight: 700;
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
 }
 
 .heading-art {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  opacity: 0.58;
   pointer-events: none;
   mask-image: linear-gradient(90deg, transparent 43%, #000 74%);
 }
-
-.library-search { position: relative; display: block; }
-.library-search > svg {
-  position: absolute;
-  inset-inline-start: 0.85rem;
-  top: 50%;
-  width: 1.15rem;
-  height: 1.15rem;
-  transform: translateY(-50%);
-  color: var(--muted);
-  pointer-events: none;
-}
-.library-search > input { padding-inline-start: 2.45rem; }
 
 .heading-art span {
   position: absolute;
@@ -801,10 +787,12 @@ p { margin: 0.55rem 0 0; }
   .workspace-nav a { flex: 1 1 auto; padding-inline: 0.45rem; font-size: 0.88rem; }
   .workspace-nav svg { width: 1rem; height: 1rem; }
   main { padding: 1rem 1rem 1.8rem; }
+  .page-heading { min-height: 8.5rem; }
 }
 
 @media (max-width: 31rem) {
-  .heading-art { opacity: 0.38; }
+  .page-heading { min-height: 7rem; }
+  .heading-art { opacity: 0.48; }
   .finding-advice-grid { grid-template-columns: minmax(0, 1fr); }
   .metrics { gap: 0.4rem; }
   .metric { padding: 0.65rem 0.5rem; }

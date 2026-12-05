@@ -167,10 +167,7 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
                 <div className="registry-filters">
                   <label className="field">
                     <span>Поиск по названию</span>
-                    <span className="library-search">
-                      <Icon name="search" />
-                      <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-                    </span>
+                    <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
                   </label>
                   <label className="field">
                     <span>Статус</span>
