@@ -21,7 +21,7 @@ def project_analytics(
     except ProjectNotFound:
         raise HTTPException(404, "Проект не найден.") from None
     if days > MAX_PERIOD_DAYS[granularity]:
-        raise HTTPException(422, "Выберите меньший период для этой детализации.")
+        raise HTTPException(422, "Выберите меньший период для этой гранулярности.")
     try:
         return dashboard(ClickHouse(), project_id, days, granularity)
     except (OSError, ValueError, KeyError) as error:

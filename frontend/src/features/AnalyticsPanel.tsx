@@ -267,7 +267,7 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
             </span>
           </label>
           <label className="field">
-            <span>Детализация</span>
+            <span>Гранулярность</span>
             <span className="select-field">
               <Icon name="chart" />
               <select value={granularity} onChange={(event) => chooseGranularity(event.target.value as AnalyticsGranularity)}>
