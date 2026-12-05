@@ -1,0 +1,12 @@
+from fastapi import FastAPI
+
+from .api.health import router as health_router
+
+app = FastAPI(
+    title="Сборщик правок",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+    swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
+)
+app.include_router(health_router, prefix="/api")

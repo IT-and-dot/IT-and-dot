@@ -1,0 +1,55 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #172d42;
+  background: #f4f7fa;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 40rem;
+  margin: clamp(2rem, 12vh, 7rem) auto;
+  padding: 0 1.25rem;
+}
+
+h1 {
+  font-size: clamp(2rem, 6vw, 3rem);
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+section {
+  padding: 1.5rem;
+  background: white;
+  border: 1px solid #dce5ed;
+  border-radius: 0.875rem;
+}
+
+[data-status="ready"] {
+  color: #176345;
+}
+
+[data-status="unavailable"] {
+  color: #963229;
+}
+
+button {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #0b6287;
+  border-radius: 0.5rem;
+  color: #084d6b;
+  background: #e5f4fb;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
