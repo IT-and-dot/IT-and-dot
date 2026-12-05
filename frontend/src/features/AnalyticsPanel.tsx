@@ -190,26 +190,6 @@ function Dashboard({ data }: { data: AnalyticsData }) {
         </section>
         <ReviewBreakdown totals={totals} />
       </div>
-      <section className="analytics-card">
-        <div className="analytics-card-heading"><h2>Сравнения по моделям</h2></div>
-        {data.models.length === 0 ? <p className="analytics-subtle">За выбранный период нет завершённых сравнений с указанной моделью.</p> : (
-          <div className="analytics-table-scroll">
-            <table className="analytics-table">
-              <thead><tr><th>Модель</th><th>Сравнений</th><th>С расхождениями</th><th>Среднее время</th></tr></thead>
-              <tbody>
-                {data.models.map((row) => (
-                  <tr key={row.model}>
-                    <th scope="row">{row.model}</th>
-                    <td>{integer.format(row.comparisons)}</td>
-                    <td>{conflictRate(row.comparisons_with_conflicts, row.comparisons)}</td>
-                    <td>{averageDuration(row.comparison_duration_ms, row.comparisons)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
     </>
   );
 }
@@ -247,7 +227,6 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
 
   return (
     <section className="analytics-dashboard" aria-label="Аналитика проекта">
-      <ModelBenchmark />
       <h2 className="analytics-project-title">Статистика выбранного проекта</h2>
       <div className="analytics-toolbar">
         <div className="analytics-filters">
@@ -287,6 +266,7 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
           ? <Dashboard key={`${days}:${granularity}`} data={data} />
           : <p className="state-card">За выбранный период событий пока нет.</p>
       )}
+      <ModelBenchmark />
     </section>
   );
 }
