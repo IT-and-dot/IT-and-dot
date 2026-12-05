@@ -1,0 +1,13 @@
+{
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+{$SITE_DOMAIN} {
+	basic_auth {
+		{$DEMO_USERNAME} {$DEMO_PASSWORD_HASH}
+	}
+
+	reverse_proxy web:80 {
+		header_up -Authorization
+	}
+}

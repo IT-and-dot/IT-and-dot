@@ -24,7 +24,7 @@
 | Сравнение изображений | OpenCV |
 | Языковая модель | YandexGPT Pro 5.1 через Yandex AI Studio |
 | Формирование отчётов | ReportLab, python-docx, JSON |
-| Инфраструктура | Docker Compose, Nginx |
+| Инфраструктура | Docker Compose, Nginx, Caddy для HTTPS |
 
 ## Быстрый старт
 
@@ -117,7 +117,7 @@ IT-and-dot/
 │   │   └── worker/        # Подготовка и сравнение документов
 │   └── requirements.txt
 ├── frontend/              # Интерфейс React
-├── infra/                 # Docker Compose, Nginx и пример конфигурации
+├── infra/                 # Docker Compose, Nginx, Caddy и пример конфигурации
 ├── tests/unit/            # Тесты правил, гипотез, изображений и разбиения текста
 └── README.md
 ```
@@ -196,7 +196,35 @@ Vite пересылает запросы `/api` на `127.0.0.1:8000`. `npm run 
 
 Текущая сборка проверена локально. Серверное развёртывание запланировано на машине организаторов.
 
-На сервере задайте собственные значения `POSTGRES_PASSWORD`, `S3_ACCESS_KEY` и `S3_SECRET_KEY` перед первым запуском. Docker Compose публикует только порт веб-сервиса. Для командного доступа разместите приложение за HTTPS-прокси с ограничением доступа к стенду. В текущей сборке проекты разделяются по идентификатору, у пользователей пока нет отдельных аккаунтов.
+1. Направьте A-запись выбранного домена на публичный IPv4 сервера. Добавляйте AAAA-запись, если сервер принимает входящие подключения по IPv6. Разрешите входящий TCP на порты 80 и 443.
+2. Перед первым запуском задайте в `infra/.env` собственные значения `POSTGRES_PASSWORD`, `S3_ACCESS_KEY` и `S3_SECRET_KEY`. Для анализа текста заполните параметры модели.
+3. Сгенерируйте хеш пароля для входа в демо. Команда запросит пароль в терминале.
+
+   ```bash
+   docker run --rm -it caddy:2.11-alpine caddy hash-password
+   ```
+
+   Задайте доменное имя без схемы и порта. Оберните хеш в одинарные кавычки, чтобы Docker Compose сохранил символы `$`.
+
+   ```dotenv
+   SITE_DOMAIN=demo.example.org
+   DEMO_USERNAME=demo
+   DEMO_PASSWORD_HASH='<хеш из caddy hash-password>'
+   ```
+
+4. Запустите приложение с HTTPS-конфигурацией.
+
+   ```bash
+   docker compose --env-file infra/.env -f infra/compose.yaml -f infra/compose.https.yaml up -d --build --wait
+   ```
+
+Caddy получает сертификат Let's Encrypt, автоматически продлевает его и перенаправляет HTTP на HTTPS. Сертификаты хранятся в томе `caddy-data`. Внешние порты доступны только у Caddy. Браузер запрашивает общий логин и пароль демо, поскольку в приложении пока нет отдельных аккаунтов. [Документация Caddy по HTTPS](https://caddyserver.com/docs/automatic-https)
+
+После запуска откройте домен по HTTPS и проверьте ответ API с логином демо. Curl запросит пароль.
+
+```bash
+curl --user demo --fail https://demo.example.org/api/health
+```
 
 ## Дальнейшее развитие
 
