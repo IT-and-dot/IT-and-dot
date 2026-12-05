@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 
 import { createComparison, getComparison, listComparisons } from "../api/comparisons";
 import type {
-  ComparisonDetail, ComparisonRun, Evidence, Finding, FindingKind, FindingOutcome, Severity,
+  ComparisonDetail, ComparisonRun, Evidence, Finding, FindingKind, FindingOutcome,
 } from "../api/comparisons";
 import { originalUrl } from "../api/documents";
 import type { JobStatus, ProjectDocument } from "../api/documents";
@@ -34,12 +34,6 @@ const kindLabels: Record<FindingKind, string> = {
   requirement_logic: "Логика требований",
   drawing: "Чертёж",
   photograph: "Фотография",
-};
-
-const severityLabels: Record<Severity, string> = {
-  low: "Низкая",
-  medium: "Средняя",
-  high: "Высокая",
 };
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "medium" });
@@ -95,7 +89,6 @@ function FindingDetail({ projectId, finding }: { projectId: string; finding: Fin
       <div className="finding-header">
         <h2>{kindLabels[finding.kind]}</h2>
         <span className="status" data-status={finding.outcome}>{outcomeLabels[finding.outcome]}</span>
-        {finding.severity && <span className="muted">{severityLabels[finding.severity]} критичность</span>}
       </div>
       {finding.evidence.length > 0 && (
         <ol className="evidence-grid" aria-label="Источники">
@@ -125,11 +118,10 @@ function Findings({ projectId, detail }: { projectId: string; detail: Comparison
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [type, setType] = useState("");
   const [outcome, setOutcome] = useState("");
-  const [severity, setSeverity] = useState("");
   const findings = detail.findings;
   const types = [...new Set(findings.map(({ kind }) => kind))];
   const visible = findings.filter((finding) => (!type || finding.kind === type)
-    && (!outcome || finding.outcome === outcome) && (!severity || finding.severity === severity));
+    && (!outcome || finding.outcome === outcome));
   const selected = visible.find(({ id }) => id === pickedId) ?? visible[0];
 
   return (
@@ -154,13 +146,6 @@ function Findings({ projectId, detail }: { projectId: string; detail: Comparison
                 <select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
                   <option value="">Все выводы</option>
                   {Object.entries(outcomeLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </label>
-              <label className="field">
-                <span>Критичность</span>
-                <select value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                  <option value="">Любая</option>
-                  {Object.entries(severityLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </label>
             </div>
