@@ -1,65 +1,23 @@
 {
-  "documents": 8,
   "expected": 20,
-  "testedOn": "2026-12-06",
-  "versions": {
-    "v3": [
-      {
-        "model": "YandexGPT 5.1",
-        "matched": 20,
-        "falseAlarms": 3,
-        "review": 1,
-        "seconds": 18.11,
-        "syntheticCorrect": 3,
-        "syntheticExtra": 1
-      },
-      {
-        "model": "DeepSeek V4.1 Flash",
-        "matched": 20,
-        "falseAlarms": 0,
-        "review": 2,
-        "seconds": 74.54,
-        "syntheticCorrect": 4,
-        "syntheticExtra": 0
-      },
-      {
-        "model": "Qwen 3.8 27B",
-        "matched": 14,
-        "falseAlarms": 1,
-        "review": 3,
-        "seconds": 212.85,
-        "syntheticCorrect": 2,
-        "syntheticExtra": 0
-      }
-    ],
-    "v2": [
-      {
-        "model": "YandexGPT 5.1",
-        "matched": 20,
-        "falseAlarms": 8,
-        "review": 17,
-        "seconds": 23.26,
-        "syntheticCorrect": null,
-        "syntheticExtra": null
-      },
-      {
-        "model": "DeepSeek V4.1 Flash",
-        "matched": 20,
-        "falseAlarms": 1,
-        "review": 2,
-        "seconds": 92.09,
-        "syntheticCorrect": null,
-        "syntheticExtra": null
-      },
-      {
-        "model": "Qwen 3.8 27B",
-        "matched": 15,
-        "falseAlarms": 1,
-        "review": 2,
-        "seconds": 149.01,
-        "syntheticCorrect": null,
-        "syntheticExtra": null
-      }
-    ]
-  }
+  "models": [
+    {
+      "model": "YandexGPT",
+      "matched": 20,
+      "falseAlarms": 3,
+      "seconds": 18.11
+    },
+    {
+      "model": "DeepSeek",
+      "matched": 20,
+      "falseAlarms": 0,
+      "seconds": 74.54
+    },
+    {
+      "model": "Qwen",
+      "matched": 14,
+      "falseAlarms": 1,
+      "seconds": 212.85
+    }
+  ]
 }
