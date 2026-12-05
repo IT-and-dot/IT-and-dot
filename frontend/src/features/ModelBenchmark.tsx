@@ -18,14 +18,17 @@ export function ModelBenchmark() {
           <thead><tr>
             <th scope="col">Модель</th><th scope="col">Найдено из {benchmark.expected}</th>
             <th scope="col">Ложные тревоги</th><th scope="col" title="Доля верных среди найденных расхождений">Точность (Precision)</th>
-            <th scope="col" title="Доля найденных среди размеченных расхождений">Полнота (Recall)</th><th scope="col">Время</th>
+            <th scope="col" title="Доля найденных среди размеченных расхождений">Полнота (Recall)</th>
+            <th scope="col" title="Среднее гармоническое точности и полноты">F1</th><th scope="col">Время</th>
           </tr></thead>
           <tbody>{benchmark.models.map(row => {
             const reported = row.matched + row.falseAlarms;
+            const f1Denominator = reported + benchmark.expected;
             return <tr key={row.model}>
               <th scope="row">{row.model}</th><td>{row.matched}</td><td>{row.falseAlarms}</td>
               <td>{reported ? percentage.format(row.matched / reported) : "—"}</td>
-              <td>{benchmark.expected ? percentage.format(row.matched / benchmark.expected) : "—"}</td><td>{duration(row.seconds)}</td>
+              <td>{benchmark.expected ? percentage.format(row.matched / benchmark.expected) : "—"}</td>
+              <td>{f1Denominator ? percentage.format(2 * row.matched / f1Denominator) : "—"}</td><td>{duration(row.seconds)}</td>
             </tr>;
           })}</tbody>
         </table>
