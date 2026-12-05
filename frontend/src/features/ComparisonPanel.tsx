@@ -359,50 +359,53 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
 
   return (
     <>
-      <div className={view === "analysis" ? "analysis-controls" : undefined}>
+      <div className={view === "analysis" ? "card analysis-controls" : undefined}>
         {runs.length > 0 && (
-          <section className="card history" aria-labelledby="history-title">
+          <section className={view === "analysis" ? "history" : "card history"} aria-labelledby="history-title">
             <div className="section-heading">
               <h2 id="history-title">История сравнений</h2>
               {active && <span className="status" data-status={active.status}>{active.status === "succeeded" && view === "analysis" ? "Сравнение завершено" : jobLabels[active.status]}</span>}
             </div>
-            <label className="field">
-              <span>Запуск</span>
-              <span className="select-field">
-                <Icon name="clock" />
-                <select id="active-comparison" value={activeId ?? ""} onChange={(event) => setActiveId(event.target.value)}>
-                  {runs.map((run) => (
-                    <option key={run.id} value={run.id}>
-                      {run.documents.map(({ name }) => name).join(" + ")} · {dateFormat.format(new Date(run.created_at))} · {jobLabels[run.status]}
-                    </option>
-                  ))}
-                </select>
-                {selectedRun && (
-                  <span className="comparison-select-preview" aria-hidden="true">
-                    <strong>{selectedRun.documents.map(({ name }) => name).join(" + ")}</strong>
-                    <time dateTime={selectedRun.created_at}>{dateFormat.format(new Date(selectedRun.created_at))}</time>
-                  </span>
-                )}
-              </span>
-            </label>
+            <div className="history-run-controls">
+              <label className="field">
+                <span>Запуск</span>
+                <span className="select-field">
+                  <Icon name="clock" />
+                  <select id="active-comparison" value={activeId ?? ""} onChange={(event) => setActiveId(event.target.value)}>
+                    {runs.map((run) => (
+                      <option key={run.id} value={run.id}>
+                        {run.documents.map(({ name }) => name).join(" + ")} · {dateFormat.format(new Date(run.created_at))} · {jobLabels[run.status]}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedRun && (
+                    <span className="comparison-select-preview" aria-hidden="true">
+                      <strong>{selectedRun.documents.map(({ name }) => name).join(" + ")}</strong>
+                      <time dateTime={selectedRun.created_at}>{dateFormat.format(new Date(selectedRun.created_at))}</time>
+                    </span>
+                  )}
+                </span>
+              </label>
+              {view === "analysis" && (
+                <button type="button" className="button secondary" aria-expanded={showComposer}
+                  aria-controls="comparison-form" disabled={submitting}
+                  onClick={() => setComposerOpen((open) => !open)}>
+                  {showComposer ? "Свернуть" : <><Icon name="plus" /> Новое сравнение</>}
+                </button>
+              )}
+            </div>
             {activeId && !active && !error && <p role="status">Загружаем сравнение…</p>}
             {active && pending(active.status) && <p role="status">{jobLabels[active.status]}…</p>}
             {active?.status === "failed" && <p className="error" role="alert">{active.error || "Не удалось завершить сравнение."}</p>}
           </section>
         )}
         {view === "analysis" && (
-          <section className="card comparison-composer" aria-labelledby="comparison-title">
+          <section className="comparison-composer" aria-labelledby="comparison-title" hidden={!showComposer}>
             <div className="section-heading">
               <h2 id="comparison-title">Новое сравнение</h2>
-              {runs.length > 0 ? (
-                <button type="button" className="button secondary" aria-expanded={showComposer}
-                  aria-controls="comparison-form" disabled={submitting}
-                  onClick={() => setComposerOpen((open) => !open)}>
-                  {showComposer ? "Свернуть" : <><Icon name="plus" /> Выбрать документы</>}
-                </button>
-              ) : <span className="count-pill">Выбрано · {selected.length}</span>}
+              <span className="count-pill">Выбрано · {selected.length}</span>
             </div>
-            <form id="comparison-form" className="comparison-form" onSubmit={submit} hidden={!showComposer}>
+            <form id="comparison-form" className="comparison-form" onSubmit={submit}>
               <fieldset>
                 <legend>Выберите минимум два готовых документа</legend>
                 <div className="document-choice-grid">

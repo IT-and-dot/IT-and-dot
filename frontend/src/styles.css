@@ -111,8 +111,9 @@ input:not([type="checkbox"]), select, textarea {
 }
 
 .project-switch .field { width: min(21rem, 100%); }
+.project-switch > .button svg { transform: translateX(-0.15rem); }
 
-#active-project, #active-comparison, .report-actions select {
+#active-project, #active-comparison, .report-actions select, .finding-filters select {
   appearance: none;
   padding-inline-end: 2.65rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6' fill='none' stroke='%23101c2c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -123,7 +124,11 @@ input:not([type="checkbox"]), select, textarea {
 }
 
 @media (forced-colors: active) {
-  #active-project, #active-comparison, .report-actions select { appearance: auto; background-image: none; padding-inline-end: 0.72rem; }
+  #active-project, #active-comparison, .report-actions select, .finding-filters select {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: 0.72rem;
+  }
   :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus { outline-color: Highlight; }
 }
 
@@ -553,25 +558,21 @@ p { margin: 0.55rem 0 0; }
 
 .history .field { margin-top: 0.65rem; }
 
-.analysis-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.65rem;
-  margin-bottom: 0.9rem;
-}
-
-.analysis-controls > .card { margin: 0; }
 .analysis-controls .history .field { margin-top: 0.4rem; }
 .analysis-controls h2 { font-size: 1.15rem; }
 
-@media (min-width: 59rem) {
-  .analysis-controls:has(.history):has(.comparison-form[hidden]) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .analysis-controls:has(.history) .comparison-composer:has(.comparison-form[hidden]) {
-    display: flex;
-    align-items: center;
-  }
+.analysis-controls .history-run-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.history-run-controls .field { flex: 1 1 18rem; }
+.analysis-controls .history + .comparison-composer {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
 }
 
 .finding-list {
