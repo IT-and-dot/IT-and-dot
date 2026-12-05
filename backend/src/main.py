@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from .api.health import router as health_router
+from .api.projects import router as projects_router
 
 app = FastAPI(
     title="Сборщик правок",
@@ -10,3 +11,4 @@ app = FastAPI(
     swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
 )
 app.include_router(health_router, prefix="/api")
+app.include_router(projects_router, prefix="/api")

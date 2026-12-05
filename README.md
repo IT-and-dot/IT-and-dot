@@ -1,6 +1,6 @@
 # Сборщик правок
 
-Приложение для сравнения документов и проверки расхождений. Каркас включает React, FastAPI и Nginx.
+Приложение для сравнения документов и проверки расхождений. Проекты хранятся в PostgreSQL.
 
 ## Запуск через Docker Compose
 
@@ -10,19 +10,20 @@
 docker compose -f infra/compose.yaml up --build
 ```
 
-Сайт открывается на `http://127.0.0.1:8080`. Он проверяет ответ `GET /api/health`. Документация API доступна по пути `/api/docs`.
+На `http://127.0.0.1:8080` можно создать и выбрать проект. Compose запускает PostgreSQL с постоянным томом, а бэкенд применяет миграции Alembic перед запуском. Проверка API доступна по пути `/api/health`, документация — `/api/docs`.
 
-Для изменения адреса или порта скопируйте `infra/.env.example` в `infra/.env`. Запустите Compose командой `docker compose --env-file infra/.env -f infra/compose.yaml up --build`.
+Для изменения адреса, порта или настроек базы скопируйте `infra/.env.example` в `infra/.env`. Запустите Compose командой `docker compose --env-file infra/.env -f infra/compose.yaml up --build`. Для сервера задайте свой `POSTGRES_PASSWORD` при первом запуске базы.
 
 ## Разработка без Docker
 
-Для API нужны Python 3.11 и зависимости из `backend/requirements.txt`.
+Для API нужны Python 3.11, зависимости из `backend/requirements.txt` и запущенный PostgreSQL. Переменные `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `POSTGRES_DB` настраивают подключение. По умолчанию API ищет базу на `127.0.0.1:5432`.
 
 ```sh
 cd backend
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m alembic upgrade head
 python -m uvicorn src.main:app --reload
 ```
 
