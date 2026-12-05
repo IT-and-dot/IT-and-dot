@@ -3,7 +3,9 @@ import logging
 import sys
 
 from ..db import session_factory
+from ..llm.hypotheses import HypothesisGenerator, Source
 from ..models.comparison import Comparison, Finding, FindingEvidence, FindingOutcome, Severity
+from ..models.fragment import DocumentFragment
 from ..models.processing_job import JobStatus
 from ..repositories.comparisons import comparison_claims
 from ..repositories.processing_jobs import Attempt, running_attempt
@@ -21,7 +23,22 @@ def compare(attempt: Attempt) -> None:
         if comparison is None or comparison.ruleset_version != RULESET_VERSION:
             raise ValueError("Comparison or its ruleset is unavailable")
 
-        for result in compare_claims(comparison_claims(session, comparison), comparison.analysis_date):
+        claims = comparison_claims(session, comparison)
+        claim_by_id = {claim.id: claim for claim, _ in claims}
+        hypotheses = HypothesisGenerator()
+        contexts: dict[int, str] = {}
+
+        def source(claim_id: int) -> Source:
+            claim = claim_by_id[claim_id]
+            if claim.fragment_id not in contexts:
+                fragment = session.get(DocumentFragment, claim.fragment_id)
+                contexts[claim.fragment_id] = (fragment.source_text or "") if fragment else ""
+            return Source(claim.quote, contexts[claim.fragment_id] or claim.quote)
+
+        for result in compare_claims(claims, comparison.analysis_date):
+            hypothesis = None
+            if result.outcome == FindingOutcome.conflict and hypotheses.available:
+                hypothesis = hypotheses.generate(result.explanation, (source(result.left_id), source(result.right_id)))
             finding = Finding(
                 comparison_id=comparison.id,
                 kind=result.kind,
@@ -29,6 +46,7 @@ def compare(attempt: Attempt) -> None:
                 severity=Severity.medium if result.outcome == FindingOutcome.conflict else None,
                 rule_code=result.code,
                 explanation=result.explanation,
+                cause_hypothesis=hypothesis,
                 requires_expert=result.outcome in (FindingOutcome.conflict, FindingOutcome.insufficient_data),
             )
             session.add(finding)
@@ -38,6 +56,7 @@ def compare(attempt: Attempt) -> None:
                 FindingEvidence(finding_id=finding.id, position=2, claim_id=result.right_id),
             ))
         job.status = JobStatus.succeeded
+        job.model_ref = hypotheses.model_used
         job.finished_at = datetime.now(timezone.utc)
         job.last_error = None
 

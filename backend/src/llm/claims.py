@@ -1,16 +1,13 @@
 import json
-import os
 import re
 from typing import Annotated
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from ..models.claim import ClaimModality
+from .chat import ChatCompletions
 
 NonEmptyText = Annotated[str, StringConstraints(min_length=1, max_length=3200, pattern=r"^[^\x00]+$")]
-YANDEX_AI_STUDIO_URL = "https://ai.api.cloud.yandex.net/v1"
 
 
 class ExtractedClaim(BaseModel):
@@ -49,53 +46,18 @@ CONDITION = re.compile(r"\b(?:при|если|кроме)\s+[^.!?;]+", re.I)
 CLAUSE_BOUNDARY = re.compile(r",\s+")
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 class ClaimExtractor:
     def __init__(self) -> None:
-        self.base_url = os.getenv("LLM_BASE_URL", "").rstrip("/")
-        self.model = os.getenv("LLM_MODEL", "")
-        token = os.getenv("LLM_API_KEY", "")
-        if bool(self.base_url) != bool(self.model):
-            raise ValueError("LLM_BASE_URL and LLM_MODEL must be configured together")
-        self.headers = {"Content-Type": "application/json"}
-        if self.base_url == YANDEX_AI_STUDIO_URL:
-            model_uri = urlsplit(self.model)
-            if model_uri.scheme != "gpt" or not model_uri.netloc or not model_uri.path.strip("/"):
-                raise ValueError("Yandex AI Studio requires LLM_MODEL=gpt://<folder_id>/<model>")
-            if not token:
-                raise ValueError("Yandex AI Studio requires LLM_API_KEY")
-            self.headers.update({
-                "Authorization": f"Api-Key {token}",
-                "OpenAI-Project": model_uri.netloc,
-                "x-data-logging-enabled": "false",
-            })
-        elif token:
-            self.headers["Authorization"] = f"Bearer {token}"
+        self.chat = ChatCompletions()
 
     @property
     def model_ref(self) -> str | None:
-        return self.model or None
+        return self.chat.model_ref
 
     def extract(self, text: str) -> list[ExtractedClaim]:
-        if not self.model:
+        if not self.model_ref:
             return extract_intervals(text)
-
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": text},
-            ],
-            "response_format": {"type": "json_object"},
-        }
-        request = Request(self.base_url + "/chat/completions", json.dumps(payload).encode(), self.headers)
-        with build_opener(NoRedirect()).open(request, timeout=30) as response:
-            reply = json.loads(response.read(256 * 1024 + 1))
-        batch = ClaimBatch.model_validate_json(reply["choices"][0]["message"]["content"])
+        batch = ClaimBatch.model_validate_json(self.chat.complete_json(SYSTEM_PROMPT, text))
         return [
             claim for claim in batch.claims
             if claim.quote.strip()

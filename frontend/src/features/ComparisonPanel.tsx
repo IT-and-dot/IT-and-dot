@@ -102,8 +102,15 @@ function FindingDetail({ projectId, finding }: { projectId: string; finding: Fin
           <summary>Правило сравнения</summary>
           <code>{finding.rule_code}</code>
         </details>
-        {finding.cause_hypothesis && <p><strong>Гипотеза.</strong> {finding.cause_hypothesis}</p>}
       </div>
+      {(finding.outcome === "conflict" || finding.cause_hypothesis) && (
+        <div className="finding-explanation">
+          <h3>Причина расхождения</h3>
+          {finding.cause_hypothesis ? (
+            <p className="cause-hypothesis"><strong>Гипотеза.</strong> {finding.cause_hypothesis}</p>
+          ) : <p className="muted">Причина не установлена.</p>}
+        </div>
+      )}
       {(finding.proposed_change || finding.requires_expert) && (
         <div className="finding-explanation expert-note">
           <h3>{finding.proposed_change ? "Предложение по унификации" : "Экспертная проверка"}</h3>
