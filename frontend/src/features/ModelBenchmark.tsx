@@ -17,13 +17,15 @@ export function ModelBenchmark() {
         <table className="analytics-table" aria-labelledby="benchmark-title" aria-describedby="benchmark-source">
           <thead><tr>
             <th scope="col">Модель</th><th scope="col">Найдено из {benchmark.expected}</th>
-            <th scope="col">Ложные тревоги</th><th scope="col">Точность</th><th scope="col">Время</th>
+            <th scope="col">Ложные тревоги</th><th scope="col" title="Доля верных среди найденных расхождений">Точность (Precision)</th>
+            <th scope="col" title="Доля найденных среди размеченных расхождений">Полнота (Recall)</th><th scope="col">Время</th>
           </tr></thead>
           <tbody>{benchmark.models.map(row => {
             const reported = row.matched + row.falseAlarms;
             return <tr key={row.model}>
               <th scope="row">{row.model}</th><td>{row.matched}</td><td>{row.falseAlarms}</td>
-              <td>{reported ? percentage.format(row.matched / reported) : "—"}</td><td>{duration(row.seconds)}</td>
+              <td>{reported ? percentage.format(row.matched / reported) : "—"}</td>
+              <td>{benchmark.expected ? percentage.format(row.matched / benchmark.expected) : "—"}</td><td>{duration(row.seconds)}</td>
             </tr>;
           })}</tbody>
         </table>
