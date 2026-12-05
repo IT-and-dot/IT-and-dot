@@ -1,0 +1,83 @@
+{
+  "language_pairs": [["ru", "ru"], ["en", "en"], ["ru", "en"], ["en", "ru"]],
+  "cases": [
+    {
+      "id": "inspection_interval",
+      "expected_outcome": "conflict",
+      "reason": "Один и тот же фильтр F-11 при штатной эксплуатации требуется проверять с разными интервалами.",
+      "left": {
+        "ru": "При штатной эксплуатации фильтр F-11 подлежит обязательной плановой проверке каждые 12 месяцев.",
+        "en": "During normal operation, the F-11 filter shall undergo a scheduled inspection every 12 months."
+      },
+      "right": {
+        "ru": "Во время работы в штатном режиме обязательный интервал между проверками фильтра F-11 составляет 18 месяцев.",
+        "en": "Under normal operating conditions, the mandatory interval between checks of the F-11 filter is 18 months."
+      }
+    },
+    {
+      "id": "equivalent_units",
+      "expected_outcome": "compatible",
+      "reason": "Оба документа задают один и тот же контрольный размер для одной втулки. 1,2 см равны 12 мм.",
+      "left": {
+        "ru": "Номинальный наружный диаметр втулки B-20 составляет 12 мм.",
+        "en": "The nominal outer diameter of bushing B-20 shall be 12 mm."
+      },
+      "right": {
+        "ru": "Наружный диаметр втулки B-20 по номиналу должен составлять 1,2 см.",
+        "en": "The specified nominal outside diameter for bushing B-20 is 1.2 cm."
+      }
+    },
+    {
+      "id": "overlapping_limits",
+      "expected_outcome": "insufficient_data",
+      "reason": "Для одинакового условия диапазоны частично пересекаются. По правилам классификации проекта такой случай передаётся эксперту.",
+      "left": {
+        "ru": "При приёмке блока M-14 зазор между контрольными пластинами должен быть от 10 до 15 мм включительно.",
+        "en": "At acceptance of module M-14, the gap between the reference plates shall be 10 to 15 mm, inclusive."
+      },
+      "right": {
+        "ru": "При приёмке блока M-14 зазор между контрольными пластинами должен составлять от 14 до 20 мм включительно.",
+        "en": "For acceptance of module M-14, the gap between the reference plates shall be 14 to 20 mm, inclusive."
+      }
+    },
+    {
+      "id": "unrelated_requirements",
+      "expected_outcome": null,
+      "reason": "Совпадение числа 12 не связывает периодичность проверки элемента A-21 с номинальной толщиной элемента P-30.",
+      "left": {
+        "ru": "Крепление датчика A-21 проверяют каждые 12 месяцев.",
+        "en": "The mounting of sensor A-21 shall be checked every 12 months."
+      },
+      "right": {
+        "ru": "Номинальная толщина крышки панели P-30 должна составлять 12 мм.",
+        "en": "The nominal thickness of panel cover P-30 shall be 12 mm."
+      }
+    },
+    {
+      "id": "confirmed_revision",
+      "expected_outcome": "revision_changed",
+      "reason": "Редакция 02 явно заменяет редакцию 01 той же инструкции и сокращает интервал проверки пломбы S-51.",
+      "left": {
+        "ru": "По редакции 01 инструкции D-210 целостность маркировочной пломбы S-51 следует проверять при каждой плановой проверке с интервалом 18 месяцев.",
+        "en": "Under Revision 01 of Instruction D-210, the integrity of identification seal S-51 shall be checked at each scheduled inspection at 18-month intervals."
+      },
+      "right": {
+        "ru": "По редакции 02 инструкции D-210, которая заменяет редакцию 01, целостность маркировочной пломбы S-51 следует проверять при каждой плановой проверке с интервалом 12 месяцев.",
+        "en": "Under Revision 02 of Instruction D-210, which supersedes Revision 01, the integrity of identification seal S-51 shall be checked at each scheduled inspection at 12-month intervals."
+      }
+    },
+    {
+      "id": "contradictory_obligation",
+      "expected_outcome": "conflict",
+      "reason": "Документы требуют взаимоисключающих действий с одной и той же маркировкой L-70 на одном и том же этапе.",
+      "left": {
+        "ru": "При упаковке учебного макета после приёмки ярлык L-70 обязательно снимают.",
+        "en": "When packing the training mock-up after acceptance, label L-70 shall be removed."
+      },
+      "right": {
+        "ru": "При упаковке учебного макета после приёмки снимать ярлык L-70 запрещено.",
+        "en": "Removal of label L-70 is prohibited when packing the training mock-up after acceptance."
+      }
+    }
+  ]
+}
