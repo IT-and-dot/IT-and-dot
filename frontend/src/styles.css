@@ -610,7 +610,6 @@ p { margin: 0.55rem 0 0; }
 
 .finding-choice:hover, .finding-choice[aria-pressed="true"] {
   background: var(--source-surface);
-  border-color: #6198d3;
 }
 
 .finding-header {
