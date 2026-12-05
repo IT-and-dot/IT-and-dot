@@ -25,6 +25,7 @@ UNITS = {
     for alias in aliases
 }
 DURATION_LABELS = {"месяц": "мес.", "день": "дн.", "неделя": "нед.", "час": "ч", "год": "г."}
+SCALAR_NUMBER = re.compile(r"[+-]?(?:0|[1-9][0-9]*)(?:[.,][0-9]+)?")
 QUALIFIER = re.compile(
     r"[<>≤≥±]|\b(?:от\s+\d|до\s+\d|не\s+(?:менее|более|реже|чаще|раньше|позже)|"
     r"минимум|максимум|приблизительно|около|в\s+пределах)\b",
@@ -108,13 +109,18 @@ def compare_claims(rows: Iterable[tuple[Claim, Document]], on_date: date) -> Ite
     groups: dict[tuple[str, str, str], dict[int, list[NumericClaim]]] = defaultdict(lambda: defaultdict(list))
     seen = set()
     for claim, document in rows:
-        if not isinstance(claim.value, (int, float)) or isinstance(claim.value, bool):
+        unit = normalize(claim.unit)
+        raw_value = claim.value
+        if isinstance(raw_value, str) and unit and SCALAR_NUMBER.fullmatch(raw_value.strip()):
+            # Providers may return quantities as JSON strings. A unit distinguishes these from bare codes.
+            value = Decimal(raw_value.strip().replace(",", "."))
+        elif isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
+            value = Decimal(str(raw_value))
+        else:
             continue
-        value = Decimal(str(claim.value))
         entity, attribute = normalize(claim.entity), normalize(claim.attribute)
         if not value.is_finite() or not entity or not attribute:
             continue
-        unit = normalize(claim.unit)
         unit = UNITS.get(unit, unit)
         condition = normalize(claim.conditions)
         # Older local extractions used the same generic entity for every interval.
