@@ -32,8 +32,8 @@ def txt_fragments(data: bytes) -> Iterator[Fragment]:
 
 def text_range(lines: list[str], start: int, end: int, section: str | None) -> Iterator[Fragment]:
     text = "".join(lines[start:end]).replace("\r\n", "\n").replace("\r", "\n")
-    for part, first, last in chunks(text):
+    for part, first, last, overlap in chunks(text):
         yield Fragment(
             FragmentKind.text, text=part, line_start=start + first, line_end=start + last,
-            section=section,
+            section=section, overlap=overlap,
         )

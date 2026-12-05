@@ -31,6 +31,7 @@ PARSE = {
 class PreparedFragment:
     fragment: DocumentFragment
     claims: list[ExtractedClaim]
+    overlap: int
 
 
 def save_fragment(
@@ -49,16 +50,37 @@ def save_fragment(
         line_start=fragment.line_start, line_end=fragment.line_end,
         source_text=fragment.text, image_s3_key=image_key, page_region=fragment.region,
     )
-    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text else [])
+    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text else [], fragment.overlap)
 
 
 def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> None:
     session.add_all(item.fragment for item in prepared)
     session.flush()
-    session.add_all(
-        Claim(fragment_id=item.fragment.id, **claim.model_dump())
-        for item in prepared for claim in item.claims
-    )
+    previous_claims: list[tuple[ExtractedClaim, Claim]] = []
+    for item in prepared:
+        text = item.fragment.source_text or ""
+        shared, new_text = text[:item.overlap], text[item.overlap:]
+        current_claims: list[tuple[ExtractedClaim, Claim]] = []
+        for claim in item.claims:
+            duplicate = None
+            if claim.quote in shared and claim.quote not in new_text:
+                body = claim.model_dump(exclude={"conditions"})
+                duplicate = next(((prior, row) for prior, row in previous_claims
+                                  if prior.model_dump(exclude={"conditions"}) == body
+                                  and (not prior.conditions or not claim.conditions
+                                       or prior.conditions == claim.conditions)), None)
+            if duplicate is not None:
+                prior, row = duplicate
+                if claim.conditions and not prior.conditions:
+                    row.conditions = claim.conditions
+                    row.fragment_id = item.fragment.id
+                    prior = claim
+                current_claims.append((prior, row))
+                continue
+            row = Claim(fragment_id=item.fragment.id, **claim.model_dump())
+            session.add(row)
+            current_claims.append((claim, row))
+        previous_claims = current_claims
 
 
 def prepare(attempt: Attempt) -> None:

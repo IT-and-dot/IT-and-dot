@@ -93,11 +93,11 @@ def pdf_fragments(data: bytes) -> Iterator[Fragment]:
                             for table in tables
                         )
                     ).extract_text() or ""
-                for part, _, _ in chunks(text):
-                    yield Fragment(FragmentKind.text, text=part, page=page.page_number)
+                for part, _, _, overlap in chunks(text):
+                    yield Fragment(FragmentKind.text, text=part, page=page.page_number, overlap=overlap)
                 for table in tables:
                     content = "\n".join("\t".join(cell or "" for cell in row) for row in table.extract())
-                    for part, _, _ in chunks(content):
+                    for part, _, _, _ in chunks(content, sentence_context=False):
                         yield Fragment(FragmentKind.table, text=part, page=page.page_number)
                 page.close()
     except (PDFException, PdfminerException, ZeroDivisionError, ValueError) as error:
