@@ -161,7 +161,7 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
             <section className="card library" aria-labelledby="registry-title">
               <div className="section-heading">
                 <h2 id="registry-title">Библиотека документов</h2>
-                {ready >= 2 && <a className="button" href="#analysis">К анализу <Icon name="arrow" /></a>}
+                {ready >= 2 && <a className="button" href="#analysis">К анализу</a>}
               </div>
               {!!documents.length && (
                 <div className="registry-filters">

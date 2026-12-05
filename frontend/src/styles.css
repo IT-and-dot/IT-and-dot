@@ -735,7 +735,7 @@ p { margin: 0.55rem 0 0; }
 .source-context { margin: 0; white-space: pre-wrap; }
 .source-excerpt small + .source-context { margin-top: 0.25rem; }
 
-.source-difference { color: inherit; background: #c7e6fb; font-weight: 650; }
+.source-context mark { color: inherit; background: #c7e6fb; }
 
 .finding-explanation {
   margin-top: 0.9rem;

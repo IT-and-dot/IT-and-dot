@@ -47,14 +47,6 @@ const durationUnits = new Map([
   ["мес.", "month"],
   ["г.", "year"],
 ]);
-const durationQuoteUnits = new Map([
-  ["ч", "ч\\.?|час(?:а|ов)?"],
-  ["дн.", "дн?\\.?|день|дня|дней|сутки|суток"],
-  ["нед.", "нед\\.?|недел(?:я|и|ь|ю)"],
-  ["мес.", "мес\\.?|месяц(?:а|ев)?"],
-  ["г.", "г\\.?|год(?:а|ов)?|лет"],
-]);
-const scalarPattern = /^([+−-]?\d+(?:[.,]\d+)?)(?:\s+([^\d]+))?$/u;
 
 function findingOutcomeLabel({ kind, outcome }: Finding): string {
   if ((kind === "drawing" || kind === "photograph") && outcome === "insufficient_data") {
@@ -90,38 +82,6 @@ function comparisonConclusion(finding: Finding): string {
   const difference = new Intl.NumberFormat("ru-RU", { style: "unit", unit, unitDisplay: "long" })
     .format(Math.abs(from - to));
   return `При одинаковых условиях сроки отличаются на ${difference}.`;
-}
-
-function differingQuoteValues(finding: Finding): Map<number, RegExpMatchArray> {
-  const highlights = new Map<number, RegExpMatchArray>();
-  const [first, second] = finding.evidence;
-  if (finding.outcome !== "conflict" || finding.evidence.length !== 2
-    || !("quote" in first) || !("quote" in second)) return highlights;
-
-  const values = [first, second].map((source) => source.value_label?.trim().match(scalarPattern));
-  const [leftValue, rightValue] = values;
-  if (!leftValue || !rightValue) return highlights;
-
-  const normalizeNumber = (value: string) => value.replace("−", "-").replace(",", ".");
-  const normalizeUnit = (unit?: string) => (unit ?? "").toLocaleLowerCase("ru").replace(/\s+/gu, " ");
-  if (Number(normalizeNumber(leftValue[1])) === Number(normalizeNumber(rightValue[1]))
-    && normalizeUnit(leftValue[2]) === normalizeUnit(rightValue[2])) return highlights;
-
-  const matches = [first, second].map((source, index) => {
-    const [, number, unit] = index === 0 ? leftValue : rightValue;
-    const numberPattern = normalizeNumber(number).replace(/^-/, "[-−]").replace(/^\+/, "\\+").replace(".", "[.,]");
-    const escapedUnit = normalizeUnit(unit).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
-    const unitPattern = durationQuoteUnits.get(normalizeUnit(unit)) ?? escapedUnit;
-    const quantity = unitPattern ? `${numberPattern}\\s*(?:${unitPattern})` : numberPattern;
-    const pattern = new RegExp(`(?<![\\p{L}\\d.,+−-])${quantity}(?![\\p{L}\\d]|[.,]\\d)`, "giu");
-    const [match, duplicate] = source.quote.matchAll(pattern);
-    return duplicate ? undefined : match;
-  });
-  if (matches[0] && matches[1]) {
-    highlights.set(first.position, matches[0]);
-    highlights.set(second.position, matches[1]);
-  }
-  return highlights;
 }
 
 function pending(status: JobStatus) {
@@ -163,8 +123,8 @@ function VisualSource({ source, showHighlights }: { source: ImageEvidence; showH
   );
 }
 
-function SourceCard({ projectId, source, showHighlights, showValue, quoteValue }: {
-  projectId: string; source: Evidence; showHighlights: boolean; showValue: boolean; quoteValue?: RegExpMatchArray;
+function SourceCard({ projectId, source, showHighlights, showValue }: {
+  projectId: string; source: Evidence; showHighlights: boolean; showValue: boolean;
 }) {
   const image = "image_url" in source;
   const offset = image ? -1 : source.source_text.indexOf(source.quote);
@@ -172,11 +132,6 @@ function SourceCard({ projectId, source, showHighlights, showValue, quoteValue }
   const location = sourceLocation(source, hasContext ? source.source_text : "");
   const value = !image && showValue ? source.value_label : null;
   const quantity = value?.match(quantityPattern);
-  const quote = !image && (quoteValue?.index !== undefined ? <>
-    {source.quote.slice(0, quoteValue.index)}
-    <mark className="source-difference">{quoteValue[0]}</mark>
-    {source.quote.slice(quoteValue.index + quoteValue[0].length)}
-  </> : source.quote);
   return (
     <li className="source-card">
       <div className="source-heading">
@@ -184,7 +139,7 @@ function SourceCard({ projectId, source, showHighlights, showValue, quoteValue }
         <div><strong>{source.document.name}</strong>{image && location && <small>{location}</small>}</div>
       </div>
       {value && <p className="source-value">{quantity ? <>{quantity[1]} <span>{quantity[2]}</span></> : value}</p>}
-      {image ? <VisualSource source={source} showHighlights={showHighlights} /> : <blockquote>{quote}</blockquote>}
+      {image ? <VisualSource source={source} showHighlights={showHighlights} /> : <blockquote>{source.quote}</blockquote>}
       {!image && (location || hasContext) && (
         <details className="source-disclosure">
           <summary>
@@ -196,7 +151,7 @@ function SourceCard({ projectId, source, showHighlights, showValue, quoteValue }
             {hasContext && (
               <p className="source-context">
                 {source.source_text.slice(0, offset)}
-                {quote}
+                <mark>{source.quote}</mark>
                 {source.source_text.slice(offset + source.quote.length)}
               </p>
             )}
@@ -247,7 +202,6 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
   const reviewable = canReview(finding);
   const proposal = finding.proposed_change?.trim();
   const showAdvice = reviewable || !!finding.cause_hypothesis;
-  const quoteValues = differingQuoteValues(finding);
   const hasHighlights = finding.evidence.some((source) => "image_url" in source && source.highlight_regions.length > 0);
   return (
     <article className="card finding">
@@ -264,8 +218,7 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
       {finding.evidence.length > 0 && (
         <ol className="evidence-grid" aria-label="Источники">
           {finding.evidence.map((source) => <SourceCard key={source.position} projectId={projectId} source={source}
-            showHighlights={showHighlights} showValue={finding.outcome !== "insufficient_data"}
-            quoteValue={quoteValues.get(source.position)} />)}
+            showHighlights={showHighlights} showValue={finding.outcome !== "insufficient_data"} />)}
         </ol>
       )}
       <section className="finding-explanation finding-logic">
@@ -547,7 +500,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
       )}
       {!loadingRuns && !error && !runs.length && view === "results" && (
         <div className="state-card"><p>Здесь появятся запуски сравнения.</p>
-          <a className="button" href="#analysis">К анализу <Icon name="arrow" /></a>
+          <a className="button" href="#analysis">К анализу</a>
         </div>
       )}
       {active?.status === "succeeded" && (view === "analysis" ? (
