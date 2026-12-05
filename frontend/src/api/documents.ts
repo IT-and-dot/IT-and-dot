@@ -28,7 +28,7 @@ export async function uploadDocument(projectId: string, file: File): Promise<voi
   body.set("file", file);
   const response = await fetch(endpoint(projectId), { method: "POST", body });
   if (response.ok) return;
-  if (response.status === 413) throw new Error("Файл больше 25 МиБ.");
+  if (response.status === 413) throw new Error("Файл превышает допустимый размер.");
 
   const payload = await response.json().catch(() => null);
   const detail = payload?.detail;

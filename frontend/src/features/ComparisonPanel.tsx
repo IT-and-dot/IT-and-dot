@@ -39,6 +39,22 @@ const kindLabels: Record<FindingKind, string> = {
 };
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "medium" });
+const quantityPattern = /^([+-]?\d+(?:[.,]\d+)?)\s+([\p{L}%°]\S*(?:\s+\S+)*)$/u;
+const durationUnits = new Map([
+  ["ч", "hour"],
+  ["дн.", "day"],
+  ["нед.", "week"],
+  ["мес.", "month"],
+  ["г.", "year"],
+]);
+const durationQuoteUnits = new Map([
+  ["ч", "ч\\.?|час(?:а|ов)?"],
+  ["дн.", "дн?\\.?|день|дня|дней|сутки|суток"],
+  ["нед.", "нед\\.?|недел(?:я|и|ь|ю)"],
+  ["мес.", "мес\\.?|месяц(?:а|ев)?"],
+  ["г.", "г\\.?|год(?:а|ов)?|лет"],
+]);
+const scalarPattern = /^([+−-]?\d+(?:[.,]\d+)?)(?:\s+([^\d]+))?$/u;
 
 function findingOutcomeLabel({ kind, outcome }: Finding): string {
   if ((kind === "drawing" || kind === "photograph") && outcome === "insufficient_data") {
@@ -53,14 +69,71 @@ function findingTitle(finding: Finding): string {
   return attribute ? attribute.charAt(0).toLocaleUpperCase("ru") + attribute.slice(1) : kindLabels[finding.kind];
 }
 
+function comparisonConclusion(finding: Finding): string {
+  if (finding.rule_code !== "different_numeric_values" || finding.outcome !== "conflict"
+    || finding.kind !== "date_or_duration" || finding.evidence.length !== 2) {
+    return finding.explanation;
+  }
+
+  const [first, second] = finding.evidence.map((source) => (
+    "quote" in source ? source.value_label?.match(quantityPattern) : undefined
+  ));
+  if (!first || !second || first[2] !== second[2]) return finding.explanation;
+
+  const unit = durationUnits.get(first[2]);
+  const from = Number(first[1]);
+  const to = Number(second[1]);
+  if (!unit || !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || Math.min(from, to) < 0 || from === to) {
+    return finding.explanation;
+  }
+
+  const difference = new Intl.NumberFormat("ru-RU", { style: "unit", unit, unitDisplay: "long" })
+    .format(Math.abs(from - to));
+  return `При одинаковых условиях сроки отличаются на ${difference}.`;
+}
+
+function differingQuoteValues(finding: Finding): Map<number, RegExpMatchArray> {
+  const highlights = new Map<number, RegExpMatchArray>();
+  const [first, second] = finding.evidence;
+  if (finding.outcome !== "conflict" || finding.evidence.length !== 2
+    || !("quote" in first) || !("quote" in second)) return highlights;
+
+  const values = [first, second].map((source) => source.value_label?.trim().match(scalarPattern));
+  const [leftValue, rightValue] = values;
+  if (!leftValue || !rightValue) return highlights;
+
+  const normalizeNumber = (value: string) => value.replace("−", "-").replace(",", ".");
+  const normalizeUnit = (unit?: string) => (unit ?? "").toLocaleLowerCase("ru").replace(/\s+/gu, " ");
+  if (Number(normalizeNumber(leftValue[1])) === Number(normalizeNumber(rightValue[1]))
+    && normalizeUnit(leftValue[2]) === normalizeUnit(rightValue[2])) return highlights;
+
+  const matches = [first, second].map((source, index) => {
+    const [, number, unit] = index === 0 ? leftValue : rightValue;
+    const numberPattern = normalizeNumber(number).replace(/^-/, "[-−]").replace(/^\+/, "\\+").replace(".", "[.,]");
+    const escapedUnit = normalizeUnit(unit).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+    const unitPattern = durationQuoteUnits.get(normalizeUnit(unit)) ?? escapedUnit;
+    const quantity = unitPattern ? `${numberPattern}\\s*(?:${unitPattern})` : numberPattern;
+    const pattern = new RegExp(`(?<![\\p{L}\\d.,+−-])${quantity}(?![\\p{L}\\d]|[.,]\\d)`, "giu");
+    const [match, duplicate] = source.quote.matchAll(pattern);
+    return duplicate ? undefined : match;
+  });
+  if (matches[0] && matches[1]) {
+    highlights.set(first.position, matches[0]);
+    highlights.set(second.position, matches[1]);
+  }
+  return highlights;
+}
+
 function pending(status: JobStatus) {
   return status === "queued" || status === "running";
 }
 
-function sourceLocation(source: Evidence): string {
+function sourceLocation(source: Evidence, context = ""): string {
   const parts: string[] = [];
-  if (source.section_label) {
-    parts.push(/^\d/.test(source.section_label) ? "п. " + source.section_label : source.section_label);
+  const section = source.section_label;
+  const contextSection = context.match(/^\s*(?:п\.?\s*|§\s*)?(\d+(?:\.\d+)*)(?:[.)])?\s+\S/i)?.[1];
+  if (section && section.replace(/^(?:п\.?\s*|§\s*)/i, "") !== contextSection) {
+    parts.push(/^\d/.test(section) ? "п. " + section : section);
   }
   if (source.page_number !== null) parts.push("стр. " + source.page_number);
   if (source.line_start !== null) {
@@ -90,28 +163,44 @@ function VisualSource({ source, showHighlights }: { source: ImageEvidence; showH
   );
 }
 
-function SourceCard({ projectId, source, showHighlights, showValue }: {
-  projectId: string; source: Evidence; showHighlights: boolean; showValue: boolean;
+function SourceCard({ projectId, source, showHighlights, showValue, quoteValue }: {
+  projectId: string; source: Evidence; showHighlights: boolean; showValue: boolean; quoteValue?: RegExpMatchArray;
 }) {
   const image = "image_url" in source;
-  const location = sourceLocation(source);
   const offset = image ? -1 : source.source_text.indexOf(source.quote);
+  const hasContext = !image && offset >= 0 && source.source_text !== source.quote;
+  const location = sourceLocation(source, hasContext ? source.source_text : "");
+  const value = !image && showValue ? source.value_label : null;
+  const quantity = value?.match(quantityPattern);
+  const quote = !image && (quoteValue?.index !== undefined ? <>
+    {source.quote.slice(0, quoteValue.index)}
+    <mark className="source-difference">{quoteValue[0]}</mark>
+    {source.quote.slice(quoteValue.index + quoteValue[0].length)}
+  </> : source.quote);
   return (
     <li className="source-card">
       <div className="source-heading">
         <Icon name="file" />
-        <div><strong>{source.document.name}</strong>{location && <small>{location}</small>}</div>
+        <div><strong>{source.document.name}</strong>{image && location && <small>{location}</small>}</div>
       </div>
-      {!image && showValue && source.value_label && <p className="source-value">{source.value_label}</p>}
-      {image ? <VisualSource source={source} showHighlights={showHighlights} /> : <blockquote>{source.quote}</blockquote>}
-      {!image && offset >= 0 && source.source_text !== source.quote && (
-        <details>
-          <summary>Показать контекст</summary>
-          <p className="source-context">
-            {source.source_text.slice(0, offset)}
-            <mark>{source.quote}</mark>
-            {source.source_text.slice(offset + source.quote.length)}
-          </p>
+      {value && <p className="source-value">{quantity ? <>{quantity[1]} <span>{quantity[2]}</span></> : value}</p>}
+      {image ? <VisualSource source={source} showHighlights={showHighlights} /> : <blockquote>{quote}</blockquote>}
+      {!image && (location || hasContext) && (
+        <details className="source-disclosure">
+          <summary>
+            <span className="context-show">Показать контекст</span>
+            <span className="context-hide">Скрыть контекст</span>
+          </summary>
+          <div className="source-excerpt">
+            {location && <small>{location}</small>}
+            {hasContext && (
+              <p className="source-context">
+                {source.source_text.slice(0, offset)}
+                {quote}
+                {source.source_text.slice(offset + source.quote.length)}
+              </p>
+            )}
+          </div>
         </details>
       )}
       <a className="original-link" href={originalUrl(projectId, source.document.id)} download
@@ -158,6 +247,7 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
   const reviewable = canReview(finding);
   const proposal = finding.proposed_change?.trim();
   const showAdvice = reviewable || !!finding.cause_hypothesis;
+  const quoteValues = differingQuoteValues(finding);
   const hasHighlights = finding.evidence.some((source) => "image_url" in source && source.highlight_regions.length > 0);
   return (
     <article className="card finding">
@@ -174,19 +264,20 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
       {finding.evidence.length > 0 && (
         <ol className="evidence-grid" aria-label="Источники">
           {finding.evidence.map((source) => <SourceCard key={source.position} projectId={projectId} source={source}
-            showHighlights={showHighlights} showValue={finding.outcome !== "insufficient_data"} />)}
+            showHighlights={showHighlights} showValue={finding.outcome !== "insufficient_data"}
+            quoteValue={quoteValues.get(source.position)} />)}
         </ol>
       )}
-      <div className="finding-explanation">
+      <section className="finding-explanation finding-logic">
         <h3>Логика решения</h3>
-        <p>{finding.explanation}</p>
+        <p className="finding-conclusion">{comparisonConclusion(finding)}</p>
         {finding.rule_code === "llm_comparison" ? <small>Вывод языковой модели</small> : (
-          <details className="rule-details">
-            <summary>Правило сравнения</summary>
+          <div className="comparison-rule">
+            <span>Правило сравнения</span>
             <code>{finding.rule_code}</code>
-          </details>
+          </div>
         )}
-      </div>
+      </section>
       {showAdvice && (
         <div className="finding-advice-grid">
           <Cause finding={finding} projectId={projectId} />
@@ -206,55 +297,18 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
   );
 }
 
-function DocumentAnalysisSummary({ detail }: { detail: ComparisonDetail }) {
-  const analysis = detail.document_analysis;
-  const empty = detail.findings.length === 0;
-  const inconclusive = detail.findings.every(({ outcome }) => outcome === "insufficient_data");
-  const hasText = analysis.some(({ text_fragments }) => text_fragments > 0);
+function ComparisonLimitNotice({ detail }: { detail: ComparisonDetail }) {
+  if (!detail.findings.length) {
+    return <p className="state-card"><strong>Недостаточно данных.</strong> Сопоставимых требований и изображений не найдено.</p>;
+  }
+
+  const hasText = detail.document_analysis.some(({ text_fragments }) => text_fragments > 0);
   const hasTextFindings = detail.findings.some(({ evidence }) =>
     evidence.some((source) => "quote" in source)
   );
-  const withoutClaims = analysis.filter(({ text_fragments, extracted_claims }) =>
-    text_fragments > 0 && extracted_claims === 0
-  ).length;
-
-  return (
-    <section className="card" aria-labelledby="document-analysis-title">
-      <div className="section-heading">
-        <h2 id="document-analysis-title">Данные для сравнения</h2>
-        {inconclusive && <span className="status" data-status="insufficient_data">Недостаточно данных</span>}
-      </div>
-      {empty && <p>Сопоставимых требований и изображений не найдено.</p>}
-      {hasText && !hasTextFindings && <p><strong>Недостаточно данных для сравнения текста.</strong> Сопоставимых требований нет.</p>}
-      {withoutClaims > 0 && <p>Файлов, из которых прочитан текст, но не извлечено требований — {withoutClaims}.</p>}
-      <p className="muted">Выводы относятся только к сопоставленным требованиям и изображениям.</p>
-      <details open={empty || withoutClaims > 0}>
-        <summary>Извлечённые данные по файлам</summary>
-        <div className="table-scroll">
-          <table className="registry">
-            <thead>
-              <tr>
-                <th scope="col">Документ</th>
-                <th scope="col">Текстовые фрагменты</th>
-                <th scope="col">Требования</th>
-                <th scope="col">Изображения</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analysis.map((row) => (
-                <tr key={row.document_id}>
-                  <th scope="row">{detail.documents.find(({ id }) => id === row.document_id)?.name ?? row.document_id}</th>
-                  <td>{row.text_fragments}</td>
-                  <td>{row.extracted_claims}</td>
-                  <td>{row.images}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </section>
-  );
+  return hasText && !hasTextFindings
+    ? <p className="state-card"><strong>Недостаточно данных для сравнения текста.</strong> Сопоставимых требований нет.</p>
+    : null;
 }
 
 function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
@@ -271,7 +325,7 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
 
   return (
     <>
-      <DocumentAnalysisSummary detail={detail} />
+      <ComparisonLimitNotice detail={detail} />
       {findings.length > 0 && <section className="card findings-index" aria-labelledby="findings-title">
         <div className="section-heading">
           <h2 id="findings-title">Результаты анализа</h2>
@@ -413,7 +467,9 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
           <section className={view === "analysis" ? "history" : "card history"} aria-labelledby="history-title">
             <div className="section-heading">
               <h2 id="history-title">История сравнений</h2>
-              {active && <span className="status" data-status={active.status}>{active.status === "succeeded" && view === "analysis" ? "Сравнение завершено" : jobLabels[active.status]}</span>}
+              {active && (view !== "analysis" || active.status !== "succeeded") && (
+                <span className="status" data-status={active.status}>{jobLabels[active.status]}</span>
+              )}
             </div>
             <div className="history-run-controls">
               <label className="field">
@@ -514,7 +570,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
             { label: "Найдено расхождений", value: active.findings.filter(({ outcome }) => outcome === "conflict").length, icon: "warning" },
             { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length, icon: "analysis" },
           ]} />
-          <DocumentAnalysisSummary detail={active} />
+          <ComparisonLimitNotice detail={active} />
           <ReviewJournal findings={active.findings} describe={findingTitle} />
           <ReportDownload key={projectId + "/" + active.id} projectId={projectId} detail={active} />
         </>

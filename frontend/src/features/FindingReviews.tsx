@@ -67,21 +67,21 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
   return (
     <section className="finding-explanation expert-note" aria-labelledby={titleId}>
       <div className="section-heading">
-        <h3 id={titleId}>Экспертная проверка</h3>
-        <div className="review-toolbar">
+        <div className="review-heading">
+          <h3 id={titleId}>Экспертная проверка</h3>
           <span className="status" data-status={latest?.decision ?? "missing"}>
             {latest ? decisionLabels[latest.decision] : "Ожидает решения"}
           </span>
-          <button type="button" className={open ? "button secondary" : "button"} disabled={saving}
-            aria-expanded={open} aria-controls={titleId + "-form"} onClick={() => setOpen(!open)}>
-            {open ? "Свернуть" : latest ? "Новое решение" : "Принять решение"}
-          </button>
         </div>
+        <button type="button" className={open ? "button secondary" : "button"} disabled={saving}
+          aria-expanded={open} aria-controls={titleId + "-form"} onClick={() => setOpen(!open)}>
+          {open ? "Свернуть" : latest ? "Новое решение" : "Принять решение"}
+        </button>
       </div>
       {latest && (latest.edited_proposal || latest.comment) && (
         <div className="latest-review">
           {latest.edited_proposal && <p className="review-text"><strong>Согласованная формулировка.</strong> {latest.edited_proposal}</p>}
-          {latest.comment && <p className="review-text"><strong>Комментарий.</strong> {latest.comment}</p>}
+          {latest.comment && <p className="review-text"><strong>Комментарий:</strong> {latest.comment}</p>}
         </div>
       )}
 
