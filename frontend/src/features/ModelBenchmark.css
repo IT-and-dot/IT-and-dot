@@ -1,0 +1,27 @@
+.analytics-project-title { margin: .55rem 0 0; font-size: 1.15rem; }
+.benchmark { border-top: 3px solid var(--accent); }
+.benchmark-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.benchmark-overline { margin: 0 0 .25rem; font-size: .79rem; font-weight: 650; color: var(--accent-dark); }
+.benchmark h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.6rem); }
+.benchmark-intro, .benchmark-note { color: var(--muted); line-height: 1.5; }
+.benchmark-intro { margin: .6rem 0 1rem; }
+.benchmark-note { margin: .75rem 0 0; font-size: .86rem; }
+.benchmark-switch { display: inline-flex; align-items: center; gap: .25rem; }
+.benchmark-switch > span { margin-right: .25rem; font-size: .85rem; color: var(--muted); }
+.benchmark-switch button { font: inherit; font-size: .85rem; font-weight: 650; border: 1px solid var(--line); background: white; color: var(--ink); border-radius: .5rem; padding: .35rem .65rem; cursor: pointer; }
+.benchmark-switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
+.benchmark-switch button:focus-visible, .benchmark-control summary:focus-visible, .benchmark-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.benchmark-scroll { max-width: 100%; }
+.benchmark-table { font-variant-numeric: tabular-nums; }
+.benchmark-found { display: grid; gap: .25rem; }
+.benchmark-found > span { display: block; width: 5.3rem; height: .3rem; border-radius: 2rem; background: var(--line); overflow: hidden; }
+.benchmark-found i { display: block; height: 100%; background: var(--accent); }
+.benchmark-takeaway { margin: .8rem 0 0; border-left: 3px solid var(--accent); padding-left: .7rem; font-size: .92rem; line-height: 1.5; }
+.benchmark-control { border-top: 1px solid var(--line); margin-top: .9rem; padding-top: .75rem; }
+.benchmark-control summary { width: fit-content; color: var(--accent-dark); cursor: pointer; font-weight: 650; }
+.benchmark-control .benchmark-scroll { margin-top: .6rem; }
+.benchmark-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 47rem) {
+  .benchmark-table tr > :first-child { position: sticky; left: 0; background: white; }
+  .benchmark-table thead tr > :first-child { background: var(--source-surface); }
+}

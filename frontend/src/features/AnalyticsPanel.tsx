@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { getAnalytics } from "../api/analytics";
 import type { AnalyticsBucket, AnalyticsData, AnalyticsGranularity, AnalyticsMetrics } from "../api/analytics";
+import { ModelBenchmark } from "./ModelBenchmark";
 import { Icon } from "../components/Icon";
 
 const integer = new Intl.NumberFormat("ru-RU");
@@ -246,6 +247,8 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
 
   return (
     <section className="analytics-dashboard" aria-label="Аналитика проекта">
+      <ModelBenchmark />
+      <h2 className="analytics-project-title">Статистика выбранного проекта</h2>
       <div className="analytics-toolbar">
         <div className="analytics-filters">
           <label className="field">
