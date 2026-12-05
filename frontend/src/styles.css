@@ -54,12 +54,77 @@ section {
   border-radius: 0.875rem;
 }
 
-.project-form {
+.project-form,
+.document-form {
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 1rem;
+}
+
+.document-form button {
+  align-self: flex-start;
+  margin-top: 1.4rem;
+}
+
+.registry-scroll {
+  overflow: auto;
+  margin-top: 1rem;
+}
+
+.registry {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.registry thead {
+  color: #486176;
+}
+
+.registry th,
+.registry td {
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid #dce5ed;
+}
+
+.registry th:first-child {
+  padding-left: 0;
+  overflow-wrap: anywhere;
+  min-width: 7rem;
+}
+
+.registry td:nth-child(4) {
+  white-space: nowrap;
+}
+
+.registry small {
+  display: block;
+  color: #486176;
+}
+
+.registry a {
+  color: #084d6b;
+}
+
+.document-status {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.5rem;
+  background: #e5f4fb;
+}
+
+.document-status[data-status="succeeded"] {
+  color: #165837;
+  background: #eaf5ee;
+}
+
+.document-status[data-status="failed"] {
+  color: #963229;
+  background: #f9eeec;
 }
 
 .field {

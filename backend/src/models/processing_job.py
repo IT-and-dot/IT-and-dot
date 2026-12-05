@@ -1,0 +1,60 @@
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Identity,
+    Index,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from ..db import Base
+
+
+class JobStatus(StrEnum):
+    queued = "queued"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+
+
+class ProcessingJob(Base):
+    __tablename__ = "processing_jobs"
+    __table_args__ = (
+        Index("ix_processing_jobs_queue", "status", "available_at", "id"),
+        CheckConstraint(
+            "(document_id IS NOT NULL) <> (comparison_id IS NOT NULL)",
+            name="jobs_exactly_one_target",
+        ),
+        CheckConstraint("attempt_count >= 0", name="jobs_attempt_count"),
+        CheckConstraint(
+            "(status IN ('succeeded', 'failed')) = (finished_at IS NOT NULL)",
+            name="jobs_finished_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    document_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("documents.id"), unique=True
+    )
+    # The foreign key to comparisons is added with the comparisons table.
+    comparison_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    status: Mapped[JobStatus] = mapped_column(
+        Enum(JobStatus, name="job_status"), server_default=JobStatus.queued.value
+    )
+    attempt_count: Mapped[int] = mapped_column(server_default="0")
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    model_ref: Mapped[str | None] = mapped_column(Text)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

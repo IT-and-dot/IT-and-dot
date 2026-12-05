@@ -2,9 +2,10 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from src.config import database_url
-from src.models.project import Project
+from src.db import Base
+from src.models import document, processing_job, project  # noqa: F401
 
-target_metadata = Project.metadata
+target_metadata = Base.metadata
 
 
 if context.is_offline_mode():

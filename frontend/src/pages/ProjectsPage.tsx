@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { createProject, listProjects } from "../api/projects";
 import type { Project } from "../api/projects";
+import { DocumentRegistry } from "../features/DocumentRegistry";
 
 function selectProject(id: string) {
   const url = new URL(window.location.href);
@@ -18,6 +19,7 @@ export function ProjectsPage() {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [registryRevision, setRegistryRevision] = useState(0);
 
   useEffect(() => {
     const request = new AbortController();
@@ -113,10 +115,12 @@ export function ProjectsPage() {
           </div>
         )}
         {active && (
-          <section aria-labelledby="active-title">
-            <h2 id="active-title">{active.name}</h2>
-            <p>В этом проекте пока нет документов.</p>
-          </section>
+          <DocumentRegistry
+            key={active.id}
+            project={active}
+            revision={registryRevision}
+            onRegistryChanged={() => setRegistryRevision((revision) => revision + 1)}
+          />
         )}
       </main>
     </div>
