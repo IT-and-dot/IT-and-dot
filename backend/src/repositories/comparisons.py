@@ -70,6 +70,19 @@ def comparison_claims(session: Session, comparison: Comparison):
     ).all()
 
 
+def comparison_images(session: Session, comparison: Comparison):
+    return session.scalars(
+        select(DocumentFragment)
+        .join(Document, Document.id == DocumentFragment.document_id)
+        .join(ComparisonDocument, and_(
+            ComparisonDocument.document_id == Document.id,
+            ComparisonDocument.comparison_id == comparison.id,
+        ))
+        .where(Document.project_id == comparison.project_id, DocumentFragment.image_s3_key.is_not(None))
+        .order_by(Document.id, DocumentFragment.ordinal)
+    ).all()
+
+
 def run_findings(session: Session, comparison_id: int):
     return session.scalars(
         select(Finding).where(Finding.comparison_id == comparison_id).order_by(Finding.id)
@@ -122,3 +135,36 @@ def text_evidence(session: Session, comparison: Comparison):
         .where(Finding.comparison_id == comparison.id, Document.project_id == comparison.project_id)
         .order_by(FindingEvidence.finding_id, FindingEvidence.position)
     ).all()
+
+
+def image_evidence_query(comparison: Comparison):
+    return (
+        select(FindingEvidence, DocumentFragment, Document)
+        .join(Finding, Finding.id == FindingEvidence.finding_id)
+        .join(DocumentFragment, DocumentFragment.id == FindingEvidence.direct_fragment_id)
+        .join(Document, Document.id == DocumentFragment.document_id)
+        .join(ComparisonDocument, and_(
+            ComparisonDocument.document_id == Document.id,
+            ComparisonDocument.comparison_id == comparison.id,
+        ))
+        .where(
+            Finding.comparison_id == comparison.id,
+            Document.project_id == comparison.project_id,
+            DocumentFragment.image_s3_key.is_not(None),
+        )
+    )
+
+
+def image_evidence(session: Session, comparison: Comparison):
+    return session.execute(image_evidence_query(comparison).order_by(
+        FindingEvidence.finding_id, FindingEvidence.position,
+    )).all()
+
+
+def evidence_image_key(
+    session: Session, comparison: Comparison, finding_id: int, position: int,
+) -> str | None:
+    row = session.execute(image_evidence_query(comparison).where(
+        FindingEvidence.finding_id == finding_id, FindingEvidence.position == position,
+    )).one_or_none()
+    return row[1].image_s3_key if row else None

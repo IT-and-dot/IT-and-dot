@@ -1,9 +1,12 @@
 from collections import defaultdict
 from datetime import date, datetime
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, model_validator
+from starlette.background import BackgroundTask
 
 from ..models.comparison import Comparison, FindingKind, FindingOutcome, FindingReview, ReviewDecision, Severity
 from ..models.document import Document
@@ -11,8 +14,10 @@ from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
 from ..services import comparisons as service
 from ..services.documents import ProjectNotFound, require_project
-from .documents import DatabaseSession, Identifier
+from ..storage.s3 import StorageError, storage
+from .documents import DatabaseSession, Identifier, stream_object
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects/{project_id}/comparisons", tags=["comparisons"])
 DocumentId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,18}$")]
 ReviewText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]+$")]
@@ -46,6 +51,17 @@ class EvidenceResponse(BaseModel):
     page_number: int | None
     line_start: int | None
     line_end: int | None
+
+
+class ImageEvidenceResponse(BaseModel):
+    position: int
+    document: ComparedDocument
+    image_url: str
+    highlight_regions: list[tuple[float, float, float, float]]
+    section_label: str | None
+    page_number: int | None
+    line_start: None = None
+    line_end: None = None
 
 
 class CreateReview(BaseModel):
@@ -86,7 +102,7 @@ class FindingResponse(BaseModel):
     proposed_change: str | None
     requires_expert: bool
     cause_hypothesis: str | None
-    evidence: list[EvidenceResponse]
+    evidence: list[EvidenceResponse | ImageEvidenceResponse]
     reviews: list[ReviewResponse]
 
 
@@ -163,7 +179,7 @@ def get_comparison(
         reviews: dict[int, list[ReviewResponse]] = defaultdict(list)
         for review in repository.run_reviews(session, comparison_id):
             reviews[review.finding_id].append(ReviewResponse.from_review(review))
-        evidence: dict[int, list[EvidenceResponse]] = defaultdict(list)
+        evidence: dict[int, list[EvidenceResponse | ImageEvidenceResponse]] = defaultdict(list)
         for link, claim, fragment, document in repository.text_evidence(session, comparison):
             source_text = fragment.source_text or claim.quote
             line_start, line_end = fragment.line_start, fragment.line_end
@@ -181,6 +197,16 @@ def get_comparison(
                 line_start=line_start,
                 line_end=line_end,
             ))
+        for link, fragment, document in repository.image_evidence(session, comparison):
+            image_url = (
+                f"/api/projects/{project_id}/comparisons/{comparison_id}/findings/"
+                f"{link.finding_id}/evidence/{link.position}/image"
+            )
+            evidence[link.finding_id].append(ImageEvidenceResponse(
+                position=link.position, document=document_response(document), image_url=image_url,
+                highlight_regions=link.highlight_regions or [], section_label=fragment.section_label,
+                page_number=fragment.page_number,
+            ))
         findings = [
             FindingResponse(
                 id=str(finding.id),
@@ -192,13 +218,40 @@ def get_comparison(
                 proposed_change=finding.proposed_change,
                 requires_expert=finding.requires_expert,
                 cause_hypothesis=finding.cause_hypothesis,
-                evidence=evidence[finding.id],
+                evidence=sorted(evidence[finding.id], key=lambda item: item.position),
                 reviews=reviews[finding.id],
             )
             for finding in repository.run_findings(session, comparison_id)
         ]
 
     return ComparisonDetail(**summary(comparison, job, documents).model_dump(), findings=findings)
+
+
+@router.get("/{comparison_id}/findings/{finding_id}/evidence/{position}/image",
+            response_class=StreamingResponse)
+def get_evidence_image(
+    project_id: Identifier, comparison_id: Identifier, finding_id: Identifier,
+    position: Identifier, session: DatabaseSession,
+) -> StreamingResponse:
+    run = repository.get_run(session, project_id, comparison_id)
+    if run is None or run[1].status != JobStatus.succeeded or position > 2**31 - 1:
+        raise HTTPException(404, "Изображение не найдено.")
+    key = repository.evidence_image_key(session, run[0], finding_id, position)
+    if key is None:
+        raise HTTPException(404, "Изображение не найдено.")
+    try:
+        stored = storage().get(key)
+    except StorageError:
+        logger.exception("Could not load image evidence for finding %s", finding_id)
+        raise HTTPException(503, "Не удалось получить изображение из хранилища.") from None
+    return StreamingResponse(
+        stream_object(stored), media_type="image/png",
+        headers={
+            "Content-Length": str(stored.size), "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+        background=BackgroundTask(stored.body.close),
+    )
 
 
 @router.post("/{comparison_id}/findings/{finding_id}/reviews", status_code=201)

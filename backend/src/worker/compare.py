@@ -7,9 +7,10 @@ from ..llm.hypotheses import HypothesisGenerator, Source
 from ..models.comparison import Comparison, Finding, FindingEvidence, FindingOutcome, Severity
 from ..models.fragment import DocumentFragment
 from ..models.processing_job import JobStatus
-from ..repositories.comparisons import comparison_claims
+from ..repositories.comparisons import comparison_claims, comparison_images
 from ..repositories.processing_jobs import Attempt, running_attempt
-from ..services.comparison_rules import RULESET_VERSION, compare_claims
+from ..services.comparison_rules import RULESET_VERSION, VISUAL_RULESET_VERSION, compare_claims
+from ..services.visual_comparison import visual_pairs
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ def compare(attempt: Attempt) -> None:
         if job is None:
             return
         comparison = session.get(Comparison, job.comparison_id)
-        if comparison is None or comparison.ruleset_version != RULESET_VERSION:
+        if comparison is None or comparison.ruleset_version not in (RULESET_VERSION, VISUAL_RULESET_VERSION):
             raise ValueError("Comparison or its ruleset is unavailable")
 
         claims = comparison_claims(session, comparison)
@@ -55,6 +56,27 @@ def compare(attempt: Attempt) -> None:
                 FindingEvidence(finding_id=finding.id, position=1, claim_id=result.left_id),
                 FindingEvidence(finding_id=finding.id, position=2, claim_id=result.right_id),
             ))
+        if comparison.ruleset_version == VISUAL_RULESET_VERSION:
+            for pair in visual_pairs(comparison_images(session, comparison)):
+                outcome = pair.match.outcome
+                finding = Finding(
+                    comparison_id=comparison.id, kind=pair.left.image.kind, outcome=outcome,
+                    severity=Severity.medium if outcome == FindingOutcome.conflict else None,
+                    rule_code=pair.match.code, explanation=pair.match.explanation,
+                    requires_expert=outcome != FindingOutcome.compatible,
+                )
+                session.add(finding)
+                session.flush()
+                session.add_all((
+                    FindingEvidence(
+                        finding_id=finding.id, position=1, direct_fragment_id=pair.left.fragment_id,
+                        highlight_regions=[list(region) for region in pair.match.left_regions] or None,
+                    ),
+                    FindingEvidence(
+                        finding_id=finding.id, position=2, direct_fragment_id=pair.right.fragment_id,
+                        highlight_regions=[list(region) for region in pair.match.right_regions] or None,
+                    ),
+                ))
         job.status = JobStatus.succeeded
         job.model_ref = hypotheses.model_used
         job.finished_at = datetime.now(timezone.utc)

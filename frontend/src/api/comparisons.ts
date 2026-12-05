@@ -12,16 +12,24 @@ export type ComparisonRun = {
   documents: ComparedDocument[];
 };
 
-export type Evidence = {
+type EvidenceLocation = {
   position: number;
   document: ComparedDocument;
-  quote: string;
-  source_text: string;
   section_label: string | null;
   page_number: number | null;
   line_start: number | null;
   line_end: number | null;
 };
+
+export type ImageEvidence = EvidenceLocation & {
+  image_url: string;
+  highlight_regions: [number, number, number, number][];
+};
+
+export type Evidence = ImageEvidence | (EvidenceLocation & {
+  quote: string;
+  source_text: string;
+});
 
 export type FindingOutcome = "conflict" | "compatible" | "revision_changed" | "insufficient_data";
 export type FindingKind = "numeric_value" | "measurement_units" | "date_or_duration" | "terminology"

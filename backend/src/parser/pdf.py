@@ -14,7 +14,7 @@ from .images import encode_png, recognize
 Bounds = tuple[float, float, float, float]
 
 
-def graphic_regions(page) -> Iterator[tuple[FragmentKind, Bounds]]:
+def graphic_regions(page, table_boxes: list[Bounds]) -> Iterator[tuple[FragmentKind, Bounds]]:
     left, top, right, bottom = page.bbox
     seen = set()
     for graphic in page.images:
@@ -32,6 +32,11 @@ def graphic_regions(page) -> Iterator[tuple[FragmentKind, Bounds]]:
         and left <= edge["x0"] <= edge["x1"] <= right
         and top <= edge["top"] <= edge["bottom"] <= bottom
         and edge["width"] < page.width * 0.97 and edge["height"] < page.height * 0.97
+        and not any(
+            x0 - 2 <= edge["x0"] <= edge["x1"] <= x1 + 2
+            and y0 - 2 <= edge["top"] <= edge["bottom"] <= y1 + 2
+            for x0, y0, x1, y1 in table_boxes
+        )
     ]
     if vectors:
         box = (
@@ -39,7 +44,11 @@ def graphic_regions(page) -> Iterator[tuple[FragmentKind, Bounds]]:
             max(edge["x1"] for edge in vectors), max(edge["bottom"] for edge in vectors),
         )
         if box[2] - box[0] >= 24 and box[3] - box[1] >= 24 and box not in seen:
-            yield FragmentKind.drawing, box
+            margin = min(10, max(box[2] - box[0], box[3] - box[1]) * 0.06)
+            yield FragmentKind.drawing, (
+                max(left, box[0] - margin), max(top, box[1] - margin),
+                min(right, box[2] + margin), min(bottom, box[3] + margin),
+            )
 
 
 def crop(page, image: Image.Image, box: Bounds) -> tuple[bytes, list[float]]:
@@ -61,21 +70,21 @@ def pdf_fragments(data: bytes) -> Iterator[Fragment]:
             for page in pdf.pages:
                 text = (page.extract_text(layout=False) or "").strip()
                 tables = page.find_tables() if text else []
-                regions = list(graphic_regions(page))
+                regions = list(graphic_regions(page, [table.bbox for table in tables]))
                 if regions or not text:
                     width = max(1, round(2200 * page.width / max(page.width, page.height)))
                     with page.to_image(width=width, antialias=True, force_mediabox=True).original as bitmap:
                         if not text:
                             scan = encode_png(bitmap)
                             text = recognize(scan)
-                            yield Fragment(
-                                FragmentKind.other_image, image=scan, page=page.page_number,
-                                region=[0, 0, 1, 1],
-                            )
-                        else:
-                            for kind, box in regions:
-                                image, region = crop(page, bitmap, box)
-                                yield Fragment(kind, image=image, page=page.page_number, region=region)
+                            if not regions:
+                                yield Fragment(
+                                    FragmentKind.other_image, image=scan, page=page.page_number,
+                                    region=[0, 0, 1, 1],
+                                )
+                        for kind, box in regions:
+                            image, region = crop(page, bitmap, box)
+                            yield Fragment(kind, image=image, page=page.page_number, region=region)
                 if tables:
                     text = page.filter(
                         lambda obj: obj["object_type"] != "char" or not any(

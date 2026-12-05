@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 
 import { createComparison, getComparison, listComparisons } from "../api/comparisons";
 import type {
-  ComparisonDetail, ComparisonRun, Evidence, Finding, FindingKind, FindingOutcome, FindingReview,
+  ComparisonDetail, ComparisonRun, Evidence, Finding, FindingKind, FindingOutcome, FindingReview, ImageEvidence,
 } from "../api/comparisons";
 import { originalUrl } from "../api/documents";
 import type { JobStatus, ProjectDocument } from "../api/documents";
@@ -39,6 +39,13 @@ const kindLabels: Record<FindingKind, string> = {
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "medium" });
 
+function findingOutcomeLabel({ kind, outcome }: Finding): string {
+  if ((kind === "drawing" || kind === "photograph") && outcome === "insufficient_data") {
+    return "Недостаточно данных";
+  }
+  return outcomeLabels[outcome];
+}
+
 function pending(status: JobStatus) {
   return status === "queued" || status === "running";
 }
@@ -57,16 +64,39 @@ function sourceLocation(source: Evidence): string {
   return parts.join(" · ");
 }
 
-function SourceCard({ projectId, source }: { projectId: string; source: Evidence }) {
-  const offset = source.source_text.indexOf(source.quote);
+function VisualSource({ source, showHighlights }: { source: ImageEvidence; showHighlights: boolean }) {
+  const [unavailable, setUnavailable] = useState(false);
+  const regions = source.highlight_regions;
+  if (unavailable) return <p className="error">Не удалось загрузить изображение.</p>;
+  return (
+    <figure className="visual-source">
+      <div className="image-with-regions">
+        <img src={source.image_url} alt={"Изображение из файла " + source.document.name} loading="lazy"
+          onError={() => setUnavailable(true)} />
+        {showHighlights && regions.map(([x, y, width, height], index) => (
+          <span key={index} className="image-change" aria-hidden="true"
+            style={{ left: x * 100 + "%", top: y * 100 + "%", width: width * 100 + "%", height: height * 100 + "%" }} />
+        ))}
+      </div>
+      {showHighlights && regions.length > 0 && <figcaption>Выделено областей: {regions.length}</figcaption>}
+    </figure>
+  );
+}
+
+function SourceCard({ projectId, source, showHighlights }: {
+  projectId: string; source: Evidence; showHighlights: boolean;
+}) {
+  const image = "image_url" in source;
+  const location = sourceLocation(source);
+  const offset = image ? -1 : source.source_text.indexOf(source.quote);
   return (
     <li className="source-card">
       <div className="source-heading">
         <Icon name="file" />
-        <div><strong>{source.document.name}</strong><small>{sourceLocation(source)}</small></div>
+        <div><strong>{source.document.name}</strong>{location && <small>{location}</small>}</div>
       </div>
-      <blockquote>{source.quote}</blockquote>
-      {offset >= 0 && source.source_text !== source.quote && (
+      {image ? <VisualSource source={source} showHighlights={showHighlights} /> : <blockquote>{source.quote}</blockquote>}
+      {!image && offset >= 0 && source.source_text !== source.quote && (
         <details>
           <summary>Показать контекст</summary>
           <p className="source-context">
@@ -92,15 +122,25 @@ type ReviewHandlers = {
 function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: ReviewHandlers & {
   projectId: string; comparisonId: string; finding: Finding;
 }) {
+  const [showHighlights, setShowHighlights] = useState(true);
+  const visual = finding.kind === "drawing" || finding.kind === "photograph";
+  const hasHighlights = finding.evidence.some((source) => "image_url" in source && source.highlight_regions.length > 0);
   return (
     <article className="card finding">
       <div className="finding-header">
         <h2>{kindLabels[finding.kind]}</h2>
-        <span className="status" data-status={finding.outcome}>{outcomeLabels[finding.outcome]}</span>
+        <span className="status" data-status={finding.outcome}>{findingOutcomeLabel(finding)}</span>
       </div>
+      {hasHighlights && (
+        <label className="visual-toggle">
+          <input type="checkbox" checked={showHighlights} onChange={(event) => setShowHighlights(event.target.checked)} />
+          Подсветить отличия
+        </label>
+      )}
       {finding.evidence.length > 0 && (
         <ol className="evidence-grid" aria-label="Источники">
-          {finding.evidence.map((source) => <SourceCard key={source.position} projectId={projectId} source={source} />)}
+          {finding.evidence.map((source) => <SourceCard key={source.position} projectId={projectId} source={source}
+            showHighlights={showHighlights} />)}
         </ol>
       )}
       <div className="finding-explanation">
@@ -111,7 +151,7 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
           <code>{finding.rule_code}</code>
         </details>
       </div>
-      {(finding.outcome === "conflict" || finding.cause_hypothesis) && (
+      {!visual && (finding.outcome === "conflict" || finding.cause_hypothesis) && (
         <div className="finding-explanation">
           <h3>Причина расхождения</h3>
           {finding.cause_hypothesis ? (
@@ -168,7 +208,7 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
               {visible.map((finding) => (
                 <button type="button" className="finding-choice" key={finding.id}
                   aria-pressed={finding.id === selected?.id} onClick={() => setPickedId(finding.id)}>
-                  <span className="status" data-status={finding.outcome}>{outcomeLabels[finding.outcome]}</span>
+                  <span className="status" data-status={finding.outcome}>{findingOutcomeLabel(finding)}</span>
                   <strong>{kindLabels[finding.kind]}</strong>
                   <small>{finding.evidence.map(({ document }) => document.name).join(" · ")}</small>
                 </button>
@@ -176,7 +216,7 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
             </div>
           </>
         )}
-        {findings.length === 0 && <p className="muted">Сопоставимых числовых требований не найдено.</p>}
+        {findings.length === 0 && <p className="muted">Сопоставимых требований и изображений не найдено.</p>}
         {findings.length > 0 && !visible.length && <p className="muted">По этим фильтрам ничего не найдено.</p>}
       </section>
       {selected && <FindingDetail key={selected.id} projectId={projectId} comparisonId={detail.id}

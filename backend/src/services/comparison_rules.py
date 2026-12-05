@@ -12,6 +12,7 @@ from ..models.comparison import FindingKind, FindingOutcome
 from ..models.document import Document
 
 RULESET_VERSION = "text-numeric-v1"
+VISUAL_RULESET_VERSION = "text-visual-v2"
 
 UNITS = {
     alias: canonical

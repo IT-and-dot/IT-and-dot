@@ -34,6 +34,7 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
   const hasText = !!text.trim();
+  const quotes = finding.evidence.filter((source) => "quote" in source);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,9 +98,9 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
                 <textarea rows={3} value={text} required maxLength={4000}
                   onChange={(event) => setText(event.target.value)} />
               </label>
-              {finding.evidence.length > 0 && (
+              {quotes.length > 0 && (
                 <div className="review-actions">
-                  {finding.evidence.map(({ position, quote }) => (
+                  {quotes.map(({ position, quote }) => (
                     <button className="button secondary" type="button" key={position} onClick={() => setText(quote)}>
                       Вставить цитату {position}
                     </button>
