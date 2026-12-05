@@ -11,13 +11,13 @@ from ..models.processing_job import JobStatus, ProcessingJob
 class Attempt:
     job_id: int
     number: int
+    is_comparison: bool = False
 
 
 def take_next(session: Session, max_attempts: int) -> Attempt | None:
     job = session.scalar(
         select(ProcessingJob)
         .where(
-            ProcessingJob.document_id.is_not(None),
             ProcessingJob.status == JobStatus.queued,
             ProcessingJob.available_at <= func.now(),
             ProcessingJob.attempt_count < max_attempts,
@@ -30,7 +30,7 @@ def take_next(session: Session, max_attempts: int) -> Attempt | None:
         return None
     job.attempt_count += 1
     job.status = JobStatus.running
-    return Attempt(job.id, job.attempt_count)
+    return Attempt(job.id, job.attempt_count, is_comparison=job.comparison_id is not None)
 
 
 def running_attempt(session: Session, attempt: Attempt, *, lock: bool = False) -> ProcessingJob | None:
@@ -56,7 +56,6 @@ def fail_or_retry(job: ProcessingJob, message: str, max_attempts: int) -> None:
 def recover(session: Session, max_attempts: int) -> None:
     jobs = session.scalars(
         select(ProcessingJob).where(
-            ProcessingJob.document_id.is_not(None),
             (ProcessingJob.status == JobStatus.running)
             | (
                 (ProcessingJob.status == JobStatus.queued)
@@ -65,4 +64,4 @@ def recover(session: Session, max_attempts: int) -> None:
         ).with_for_update()
     )
     for job in jobs:
-        fail_or_retry(job, "Предыдущая попытка подготовки прервалась.", max_attempts)
+        fail_or_retry(job, "Предыдущая попытка обработки прервалась.", max_attempts)

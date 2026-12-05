@@ -1,0 +1,70 @@
+import type { JobStatus } from "./documents";
+
+type ComparedDocument = { id: string; name: string };
+
+export type ComparisonRun = {
+  id: string;
+  created_at: string;
+  analysis_date: string;
+  ruleset_version: string;
+  status: JobStatus;
+  error: string | null;
+  documents: ComparedDocument[];
+};
+
+export type Evidence = {
+  position: number;
+  document: ComparedDocument;
+  quote: string;
+  source_text: string;
+  section_label: string | null;
+  page_number: number | null;
+  line_start: number | null;
+  line_end: number | null;
+};
+
+export type FindingOutcome = "conflict" | "compatible" | "revision_changed" | "insufficient_data";
+
+export type Finding = {
+  id: string;
+  outcome: FindingOutcome;
+  rule_code: string;
+  explanation: string;
+  cause_hypothesis: string | null;
+  evidence: Evidence[];
+};
+
+export type ComparisonDetail = ComparisonRun & { findings: Finding[] };
+
+function endpoint(projectId: string): string {
+  return "/api/projects/" + encodeURIComponent(projectId) + "/comparisons";
+}
+
+async function parseResponse<T>(response: Response, fallback: string): Promise<T> {
+  if (response.ok) return response.json();
+  const payload = await response.json().catch(() => null);
+  throw new Error(typeof payload?.detail === "string" ? payload.detail : fallback);
+}
+
+export async function listComparisons(projectId: string, signal: AbortSignal): Promise<ComparisonRun[]> {
+  const response = await fetch(endpoint(projectId), { signal, cache: "no-store" });
+  return parseResponse(response, "Не удалось загрузить историю сравнений.");
+}
+
+export async function getComparison(
+  projectId: string, id: string, signal: AbortSignal,
+): Promise<ComparisonDetail> {
+  const response = await fetch(endpoint(projectId) + "/" + encodeURIComponent(id), {
+    signal, cache: "no-store",
+  });
+  return parseResponse(response, "Не удалось загрузить результат сравнения.");
+}
+
+export async function createComparison(projectId: string, documentIds: string[]): Promise<ComparisonRun> {
+  const response = await fetch(endpoint(projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_ids: documentIds }),
+  });
+  return parseResponse(response, "Не удалось запустить сравнение.");
+}

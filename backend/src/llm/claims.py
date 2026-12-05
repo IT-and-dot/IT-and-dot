@@ -46,6 +46,7 @@ INTERVAL = re.compile(
 )
 SENTENCES = re.compile(r"(?<=[.!?;])(?:[ \t]+(?=[А-ЯЁA-Z])|\n+)|\n+")
 CONDITION = re.compile(r"\b(?:при|если|кроме)\s+[^.!?;]+", re.I)
+CLAUSE_BOUNDARY = re.compile(r",\s+")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -115,6 +116,12 @@ def extract_intervals(text: str) -> list[ExtractedClaim]:
             continue
         condition = CONDITION.search(quote)
         for match in INTERVAL.finditer(quote):
+            conditions = None
+            if condition:
+                # A comma can separate a leading condition from the main requirement.
+                boundary = CLAUSE_BOUNDARY.search(quote, condition.start(), match.start())
+                end = boundary.start() if boundary else condition.end()
+                conditions = quote[condition.start():end].strip()
             number = match["number"].replace(",", ".")
             unit = match["unit"].lower()
             if unit.startswith("мес"):
@@ -130,7 +137,7 @@ def extract_intervals(text: str) -> list[ExtractedClaim]:
                 attribute="интервал проверки",
                 value=float(number) if "." in number else int(number),
                 unit=unit,
-                conditions=condition.group(0).strip() if condition else None,
+                conditions=conditions,
                 quote=quote,
             ))
     return claims

@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { listDocuments, originalUrl, uploadDocument } from "../api/documents";
 import type { JobStatus, ProjectDocument } from "../api/documents";
 import type { Project } from "../api/projects";
+import { ComparisonPanel } from "./ComparisonPanel";
 
 const statuses: Record<JobStatus, string> = {
   queued: "В очереди",
@@ -85,7 +86,7 @@ export function DocumentRegistry({ project, revision, onRegistryChanged }: Props
     onRegistryChanged();
   }
 
-  return (
+  const registry = (
     <section aria-labelledby="registry-title">
       <h2 id="registry-title">Документы проекта «{project.name}»</h2>
       <form className="document-form" onSubmit={submit}>
@@ -177,5 +178,11 @@ export function DocumentRegistry({ project, revision, onRegistryChanged }: Props
         </div>
       )}
     </section>
+  );
+  return (
+    <>
+      {registry}
+      {documents && <ComparisonPanel projectId={projectId} documents={documents} />}
+    </>
   );
 }

@@ -43,8 +43,9 @@ class ProcessingJob(Base):
     document_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("documents.id"), unique=True
     )
-    # The foreign key to comparisons is added with the comparisons table.
-    comparison_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    comparison_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("comparisons.id", name="fk_processing_jobs_comparison_id"), unique=True,
+    )
     status: Mapped[JobStatus] = mapped_column(
         Enum(JobStatus, name="job_status"), server_default=JobStatus.queued.value
     )

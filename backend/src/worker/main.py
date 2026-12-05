@@ -10,24 +10,26 @@ from ..db import session_factory
 from ..repositories.processing_jobs import Attempt, fail_or_retry, recover, running_attempt, take_next
 
 logger = logging.getLogger(__name__)
-DOCUMENT_WORKER_LOCK = 617934001
+WORKER_LOCK = 617934001
 
 
 def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> None:
+    module = "src.worker.compare" if attempt.is_comparison else "src.worker.prepare"
+    action = "сравнение документов" if attempt.is_comparison else "подготовку документа"
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "src.worker.prepare", str(attempt.job_id), str(attempt.number)],
+            [sys.executable, "-m", module, str(attempt.job_id), str(attempt.number)],
             timeout=timeout, check=False,
         )
         if result.returncode == 0:
             return
-        if result.returncode == 2:
+        if result.returncode == 2 and not attempt.is_comparison:
             message = "Не удалось извлечь содержимое документа."
             max_attempts = attempt.number
         else:
-            message = "Не удалось завершить подготовку документа."
+            message = f"Не удалось завершить {action}."
     except subprocess.TimeoutExpired:
-        message = "Истекло время подготовки документа."
+        message = "Истекло время сравнения документов." if attempt.is_comparison else "Истекло время подготовки документа."
 
     with session_factory().begin() as session:
         job = running_attempt(session, attempt, lock=True)
@@ -44,10 +46,10 @@ def main() -> None:
 
     factory = session_factory()
     with factory.kw["bind"].connect() as lock:
-        acquired = lock.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": DOCUMENT_WORKER_LOCK})
+        acquired = lock.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK})
         lock.commit()
         if not acquired:
-            logger.info("A document worker is already running")
+            logger.info("A worker is already running")
             return
 
         with factory.begin() as session:
