@@ -4,6 +4,9 @@ import type { FormEvent } from "react";
 import { listDocuments, originalUrl, uploadDocument } from "../api/documents";
 import type { JobStatus, ProjectDocument } from "../api/documents";
 import type { Project } from "../api/projects";
+import { Icon } from "../components/Icon";
+import { Metrics } from "../components/Metrics";
+import type { WorkspaceView } from "../pages/ProjectsPage";
 import { ComparisonPanel } from "./ComparisonPanel";
 
 const statuses: Record<JobStatus, string> = {
@@ -13,27 +16,21 @@ const statuses: Record<JobStatus, string> = {
   failed: "Ошибка обработки",
 };
 
-const dateFormat = new Intl.DateTimeFormat("ru-RU", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });
 
-type Props = {
-  project: Project;
-  revision: number;
-  onRegistryChanged: () => void;
-};
-
-export function DocumentRegistry({ project, revision, onRegistryChanged }: Props) {
+export function DocumentRegistry({ project, view }: { project: Project; view: WorkspaceView }) {
   const projectId = project.id;
   const inputRef = useRef<HTMLInputElement>(null);
   const [documents, setDocuments] = useState<ProjectDocument[] | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [revision, setRevision] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const [errors, setErrors] = useState<{ file: string; message: string }[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   useEffect(() => {
     const request = new AbortController();
@@ -59,7 +56,14 @@ export function DocumentRegistry({ project, revision, onRegistryChanged }: Props
       request.abort();
       window.clearTimeout(timer);
     };
-  }, [projectId, loadAttempt, revision]);
+  }, [projectId, revision]);
+
+  function queueFiles(selected: File[]) {
+    if (uploading || !selected.length) return;
+    setFiles(selected);
+    setUploaded(0);
+    setErrors([]);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,106 +87,157 @@ export function DocumentRegistry({ project, revision, onRegistryChanged }: Props
     setFiles([]);
     setUploading(false);
     if (inputRef.current) inputRef.current.value = "";
-    onRegistryChanged();
+    setRevision((value) => value + 1);
   }
 
-  const registry = (
-    <section aria-labelledby="registry-title">
-      <h2 id="registry-title">Документы проекта «{project.name}»</h2>
-      <form className="document-form" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="project-files">Файлы для загрузки</label>
-          <input
-            ref={inputRef}
-            id="project-files"
-            type="file"
-            accept=".pdf,.docx,.txt"
-            multiple
-            disabled={uploading}
-            aria-describedby="upload-formats"
-            onChange={(event) => {
-              setFiles(Array.from(event.target.files ?? []));
-              setUploaded(0);
-              setErrors([]);
-            }}
-          />
-          <small id="upload-formats">PDF, DOCX и TXT, до 25 МиБ на файл.</small>
-        </div>
-        <button type="submit" disabled={uploading || files.length === 0}>
-          {uploading ? "Загружаем…" : "Загрузить"}
-        </button>
-      </form>
+  const ready = documents?.filter(({ status }) => status === "succeeded").length ?? 0;
+  const preparing = documents?.filter(({ status }) => status === "running" || status === "queued").length ?? 0;
+  const visible = documents?.filter((document) => {
+    const query = search.trim().toLocaleLowerCase("ru-RU");
+    const names = [document.title, document.original_filename];
+    return (statusFilter === "all" || document.status === statusFilter)
+      && names.some((name) => name?.toLocaleLowerCase("ru-RU").includes(query));
+  });
 
-      {uploaded > 0 && <p role="status">Загружено файлов: {uploaded}</p>}
-      {errors.length > 0 && (
-        <ul className="error" role="alert">
-          {errors.map(({ file, message }, index) => (
-            <li key={index}>{file} — {message}</li>
-          ))}
-        </ul>
+  return (
+    <>
+      {view === "documents" && (
+        <>
+          {documents && <Metrics items={[
+            { label: "Документов", value: documents.length, icon: "documents", accent: true },
+            { label: "Готово к анализу", value: ready, icon: "check" },
+            { label: "В обработке", value: preparing, icon: "clock" },
+          ]} />}
+          <section className="card upload-card" aria-labelledby="upload-title" data-dragging={dragging || undefined}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              if (!uploading) setDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                setDragging(false);
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              queueFiles(Array.from(event.dataTransfer.files));
+            }}>
+            <form onSubmit={submit}>
+              <div className="upload-row">
+                <div className="upload-icon"><Icon name="upload" /></div>
+                <div className="upload-copy">
+                  <h2 id="upload-title">Загрузить документы</h2>
+                  <p id="upload-formats">Перетащите PDF, DOCX или TXT сюда. До 25 МиБ на файл.</p>
+                  <input ref={inputRef} id="project-files" type="file" accept=".pdf,.docx,.txt" multiple hidden
+                    disabled={uploading} aria-label="Файлы для загрузки" aria-describedby="upload-formats"
+                    onChange={(event) => queueFiles(Array.from(event.target.files ?? []))} />
+                </div>
+                <button type="button" className="button secondary" onClick={() => inputRef.current?.click()} disabled={uploading}>
+                  Выбрать файлы
+                </button>
+              </div>
+              {files.length > 0 && (
+                <div className="pending-upload">
+                  <ul aria-label="Выбранные файлы">
+                    {files.map((file, index) => <li key={index}><Icon name="file" /> {file.name}</li>)}
+                  </ul>
+                  <button type="submit" className="button" disabled={uploading}>
+                    {uploading ? "Загружаем…" : "Загрузить файлы"}
+                  </button>
+                </div>
+              )}
+            </form>
+            {uploaded > 0 && <p className="feedback" role="status">Загружено файлов · {uploaded}</p>}
+            {errors.length > 0 && (
+              <ul className="error" role="alert">
+                {errors.map(({ file, message }, index) => <li key={index}>{file} — {message}</li>)}
+              </ul>
+            )}
+          </section>
+
+          {documents && (
+            <section className="card library" aria-labelledby="registry-title">
+              <div className="section-heading">
+                <h2 id="registry-title">Библиотека документов</h2>
+                {ready >= 2 && <a className="button" href="#analysis">К анализу <Icon name="arrow" /></a>}
+              </div>
+              {!!documents.length && (
+                <div className="registry-filters">
+                  <label className="field">
+                    <span>Поиск по названию</span>
+                    <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Статус</span>
+                    <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                      <option value="all">Все статусы</option>
+                      {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {documents.length === 0 && <p className="muted">Пока нет документов. Загрузите файлы для сравнения.</p>}
+              {documents.length > 0 && !visible?.length && <p className="muted">По этим фильтрам ничего не найдено.</p>}
+              {!!visible?.length && (
+                <div className="table-scroll">
+                  <table className="registry">
+                    <thead>
+                      <tr>
+                        <th scope="col">Название</th>
+                        <th scope="col">Формат</th>
+                        <th scope="col">Статус</th>
+                        <th scope="col">Загружен</th>
+                        <th scope="col">Оригинал</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visible.map((document) => (
+                        <tr key={document.id}>
+                          <th scope="row">
+                            <div className="file-name">
+                              <Icon name="file" />
+                              <span>{document.title ?? document.original_filename}
+                                {document.title && <small>{document.original_filename}</small>}
+                              </span>
+                            </div>
+                          </th>
+                          <td><span className="file-format">{document.file_format.toUpperCase()}</span></td>
+                          <td>
+                            <span className="status" data-status={document.status ?? "missing"}>
+                              {document.status ? statuses[document.status] : "Нет задания"}
+                            </span>
+                            {document.preparation_error && <small>{document.preparation_error}</small>}
+                          </td>
+                          <td><time dateTime={document.uploaded_at}>{dateFormat.format(new Date(document.uploaded_at))}</time></td>
+                          <td>
+                            <a className="original-link" href={originalUrl(projectId, document.id)} download
+                              aria-label={"Скачать оригинал " + document.original_filename}>
+                              <Icon name="download" /> Скачать
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </>
       )}
-      {documents === null && !loadError && <p role="status">Загружаем реестр…</p>}
+
+      {documents === null && !loadError && <p className="state-card" role="status">Загружаем библиотеку…</p>}
       {loadError && (
-        <div>
-          <p className="error" role="alert">Не удалось обновить реестр.</p>
-          <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
-            Загрузить реестр снова
+        <div className="state-card">
+          <p className="error" role="alert">Не удалось обновить библиотеку.</p>
+          <button type="button" className="button secondary" onClick={() => setRevision((value) => value + 1)}>
+            Загрузить библиотеку снова
           </button>
         </div>
       )}
-      {documents?.length === 0 && <p>Пока нет документов.</p>}
-      {!!documents?.length && (
-        <div className="registry-scroll">
-          <table className="registry">
-            <thead>
-              <tr>
-                <th scope="col">Документ</th>
-                <th scope="col">Формат</th>
-                <th scope="col">Статус</th>
-                <th scope="col">Загружен</th>
-                <th scope="col">Оригинал</th>
-              </tr>
-            </thead>
-            <tbody>
-              {documents.map((document) => (
-                <tr key={document.id}>
-                  <th scope="row">
-                    {document.title ?? document.original_filename}
-                    {document.title && <small>{document.original_filename}</small>}
-                  </th>
-                  <td>{document.file_format.toUpperCase()}</td>
-                  <td>
-                    <span className="document-status" data-status={document.status ?? "missing"}>
-                      {document.status ? statuses[document.status] : "Нет задания"}
-                    </span>
-                    {document.preparation_error && <small>{document.preparation_error}</small>}
-                  </td>
-                  <td>
-                    <time dateTime={document.uploaded_at}>
-                      {dateFormat.format(new Date(document.uploaded_at))}
-                    </time>
-                  </td>
-                  <td>
-                    <a
-                      href={originalUrl(projectId, document.id)}
-                      download
-                      aria-label={"Скачать оригинал " + document.original_filename}
-                    >
-                      Скачать
-                    </a>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-  return (
-    <>
-      {registry}
-      {documents && <ComparisonPanel projectId={projectId} documents={documents} />}
+      {documents && <ComparisonPanel projectId={projectId} documents={documents} view={view} />}
     </>
   );
 }

@@ -1,9 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { createProject, listProjects } from "../api/projects";
 import type { Project } from "../api/projects";
+import logo from "../assets/t1.png";
+import { Icon } from "../components/Icon";
 import { DocumentRegistry } from "../features/DocumentRegistry";
+
+const views = {
+  documents: { label: "Документы", title: "Документы проекта", icon: "documents" },
+  analysis: { label: "Анализ", title: "Анализ документации", icon: "analysis" },
+  results: { label: "Результаты", title: "Результаты сравнения", icon: "results" },
+} as const;
+
+export type WorkspaceView = keyof typeof views;
+
+function getView(): WorkspaceView {
+  const hash = window.location.hash;
+  if (hash === "#analysis") return "analysis";
+  if (hash === "#results") return "results";
+  return "documents";
+}
 
 function selectProject(id: string) {
   const url = new URL(window.location.href);
@@ -12,6 +29,7 @@ function selectProject(id: string) {
 }
 
 export function ProjectsPage() {
+  const [view, setView] = useState(getView);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -19,7 +37,13 @@ export function ProjectsPage() {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [registryRevision, setRegistryRevision] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const updateView = () => setView(getView());
+    window.addEventListener("hashchange", updateView);
+    return () => window.removeEventListener("hashchange", updateView);
+  }, []);
 
   useEffect(() => {
     const request = new AbortController();
@@ -45,6 +69,11 @@ export function ProjectsPage() {
     selectProject(id);
   }
 
+  function showProjectForm() {
+    setSaveError(false);
+    dialog.current?.showModal();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = name.trim();
@@ -55,7 +84,9 @@ export function ProjectsPage() {
       const project = await createProject(trimmed);
       setProjects((items) => [project, ...(items ?? [])]);
       choose(project.id);
+      window.location.hash = "documents";
       setName("");
+      dialog.current?.close();
     } catch {
       setSaveError(true);
     } finally {
@@ -66,47 +97,50 @@ export function ProjectsPage() {
   return (
     <div className="workspace">
       <aside className="sidebar">
-        <p className="brand">Сборщик правок</p>
-        <label htmlFor="active-project">Текущий проект</label>
-        <select
-          id="active-project"
-          value={selectedId ?? ""}
-          disabled={!projects?.length}
-          onChange={(event) => choose(event.target.value)}
-        >
-          {!projects?.length && <option value="">Выберите проект</option>}
-          {projects?.map((project) => (
-            <option key={project.id} value={project.id}>{project.name}</option>
+        <a className="brand" href="#documents">
+          <img src={logo} alt="Т1" width="540" height="224" />
+          <span>Сборщик правок</span>
+        </a>
+        <div className="project-switch field">
+          <label htmlFor="active-project">Текущий проект</label>
+          <select
+            id="active-project"
+            value={selectedId ?? ""}
+            disabled={!projects?.length}
+            onChange={(event) => choose(event.target.value)}
+          >
+            {!projects?.length && <option value="">Выберите проект</option>}
+            {projects?.map((project) => (
+              <option key={project.id} value={project.id}>{project.name}</option>
+            ))}
+          </select>
+          <button type="button" className="button secondary" onClick={showProjectForm} disabled={projects === null}>
+            <Icon name="plus" /> Новый проект
+          </button>
+        </div>
+        <nav className="workspace-nav" aria-label="Разделы проекта">
+          {Object.entries(views).map(([id, tab]) => (
+            <a key={id} href={"#" + id} aria-current={view === id ? "page" : undefined}>
+              <Icon name={tab.icon} /> {tab.label}
+            </a>
           ))}
-        </select>
+        </nav>
+        <p className="sidebar-footer">МАИ × Т1</p>
       </aside>
 
       <main>
-        <h1>Проекты</h1>
-        <section aria-labelledby="create-title">
-          <h2 id="create-title">Новый проект</h2>
-          <form className="project-form" onSubmit={submit}>
-            <div className="field">
-              <label htmlFor="project-name">Название</label>
-              <input
-                id="project-name"
-                required
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-            <button type="submit" disabled={saving || projects === null || !name.trim()}>
-              {saving ? "Создаём…" : "Создать проект"}
-            </button>
-          </form>
-          {saveError && <p className="error" role="alert">Не удалось создать проект.</p>}
-        </section>
-
-        {projects === null && !loadError && <p role="status">Загружаем проекты…</p>}
+        <header className="topline">
+          <span>Рабочее пространство <Icon name="chevron" /> Авиация</span>
+        </header>
+        <div className="page-heading">
+          <h1>{views[view].title}</h1>
+          {active && <p>{active.name}</p>}
+        </div>
+        {projects === null && !loadError && <p className="state-card" role="status">Загружаем проекты…</p>}
         {loadError && (
-          <div className="load-error">
+          <div className="state-card">
             <p className="error" role="alert">Не удалось загрузить проекты.</p>
-            <button type="button" onClick={() => {
+            <button type="button" className="button secondary" onClick={() => {
               setLoadError(false);
               setLoadAttempt((attempt) => attempt + 1);
             }}>
@@ -114,15 +148,36 @@ export function ProjectsPage() {
             </button>
           </div>
         )}
-        {active && (
-          <DocumentRegistry
-            key={active.id}
-            project={active}
-            revision={registryRevision}
-            onRegistryChanged={() => setRegistryRevision((revision) => revision + 1)}
-          />
+        {projects?.length === 0 && (
+          <div className="state-card">
+            <p>Создайте проект, чтобы собрать комплект документов для сравнения.</p>
+            <button type="button" className="button" onClick={showProjectForm}>
+              <Icon name="plus" /> Создать проект
+            </button>
+          </div>
         )}
+        {active && <DocumentRegistry key={active.id} project={active} view={view} />}
       </main>
+
+      <dialog ref={dialog} className="project-dialog" aria-labelledby="create-title"
+        onCancel={(event) => { if (saving) event.preventDefault(); }}>
+        <div className="dialog-heading">
+          <h2 id="create-title">Новый проект</h2>
+          <button type="button" className="button icon-button secondary" aria-label="Закрыть"
+            disabled={saving} onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+        </div>
+        <form className="project-form" onSubmit={submit}>
+          <div className="field">
+            <label htmlFor="project-name">Название</label>
+            <input id="project-name" required autoFocus value={name}
+              onChange={(event) => setName(event.target.value)} />
+          </div>
+          {saveError && <p className="error" role="alert">Не удалось создать проект.</p>}
+          <button type="submit" className="button" disabled={saving || !name.trim()}>
+            {saving ? "Создаём…" : "Создать проект"}
+          </button>
+        </form>
+      </dialog>
     </div>
   );
 }

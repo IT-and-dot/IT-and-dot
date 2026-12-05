@@ -24,12 +24,19 @@ export type Evidence = {
 };
 
 export type FindingOutcome = "conflict" | "compatible" | "revision_changed" | "insufficient_data";
+export type FindingKind = "numeric_value" | "measurement_units" | "date_or_duration" | "terminology"
+  | "revision_reference" | "requirement_logic" | "drawing" | "photograph";
+export type Severity = "low" | "medium" | "high";
 
 export type Finding = {
   id: string;
+  kind: FindingKind;
   outcome: FindingOutcome;
+  severity: Severity | null;
   rule_code: string;
   explanation: string;
+  proposed_change: string | null;
+  requires_expert: boolean;
   cause_hypothesis: string | null;
   evidence: Evidence[];
 };
