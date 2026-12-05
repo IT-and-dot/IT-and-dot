@@ -3,9 +3,9 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from ..models.comparison import Comparison, FindingKind, FindingOutcome, Severity
+from ..models.comparison import Comparison, FindingKind, FindingOutcome, FindingReview, ReviewDecision, Severity
 from ..models.document import Document
 from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
@@ -15,6 +15,7 @@ from .documents import DatabaseSession, Identifier
 
 router = APIRouter(prefix="/projects/{project_id}/comparisons", tags=["comparisons"])
 DocumentId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,18}$")]
+ReviewText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]+$")]
 
 
 class CreateComparison(BaseModel):
@@ -47,6 +48,34 @@ class EvidenceResponse(BaseModel):
     line_end: int | None
 
 
+class CreateReview(BaseModel):
+    decision: ReviewDecision
+    edited_proposal: ReviewText | None = None
+    comment: ReviewText | None = None
+    previous_review_id: DocumentId | None = None
+
+    @model_validator(mode="after")
+    def check_edited_proposal(self) -> "CreateReview":
+        if (self.decision == ReviewDecision.edited) != (self.edited_proposal is not None):
+            raise ValueError("Укажите свою формулировку только при согласовании с правкой.")
+        return self
+
+
+class ReviewResponse(BaseModel):
+    id: str
+    decision: ReviewDecision
+    edited_proposal: str | None
+    comment: str | None
+    created_at: datetime
+
+    @classmethod
+    def from_review(cls, review: FindingReview) -> "ReviewResponse":
+        return cls(
+            id=str(review.id), decision=review.decision, edited_proposal=review.edited_proposal,
+            comment=review.comment, created_at=review.created_at,
+        )
+
+
 class FindingResponse(BaseModel):
     id: str
     kind: FindingKind
@@ -58,6 +87,7 @@ class FindingResponse(BaseModel):
     requires_expert: bool
     cause_hypothesis: str | None
     evidence: list[EvidenceResponse]
+    reviews: list[ReviewResponse]
 
 
 class ComparisonDetail(ComparisonSummary):
@@ -130,6 +160,9 @@ def get_comparison(
     )]
     findings: list[FindingResponse] = []
     if job.status == JobStatus.succeeded:
+        reviews: dict[int, list[ReviewResponse]] = defaultdict(list)
+        for review in repository.run_reviews(session, comparison_id):
+            reviews[review.finding_id].append(ReviewResponse.from_review(review))
         evidence: dict[int, list[EvidenceResponse]] = defaultdict(list)
         for link, claim, fragment, document in repository.text_evidence(session, comparison):
             source_text = fragment.source_text or claim.quote
@@ -160,8 +193,27 @@ def get_comparison(
                 requires_expert=finding.requires_expert,
                 cause_hypothesis=finding.cause_hypothesis,
                 evidence=evidence[finding.id],
+                reviews=reviews[finding.id],
             )
             for finding in repository.run_findings(session, comparison_id)
         ]
 
     return ComparisonDetail(**summary(comparison, job, documents).model_dump(), findings=findings)
+
+
+@router.post("/{comparison_id}/findings/{finding_id}/reviews", status_code=201)
+def create_review(
+    project_id: Identifier, comparison_id: Identifier, finding_id: Identifier,
+    payload: CreateReview, session: DatabaseSession,
+) -> ReviewResponse:
+    previous_id = int(payload.previous_review_id) if payload.previous_review_id is not None else None
+    try:
+        review = service.review_finding(
+            session, project_id, comparison_id, finding_id, payload.decision,
+            payload.edited_proposal, payload.comment, previous_id,
+        )
+    except service.FindingNotFound:
+        raise HTTPException(404, "Находка не найдена в этом сравнении.") from None
+    except service.InvalidComparison as error:
+        raise HTTPException(409, str(error)) from None
+    return ReviewResponse.from_review(review)

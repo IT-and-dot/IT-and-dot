@@ -2,7 +2,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from ..models.claim import Claim
-from ..models.comparison import Comparison, ComparisonDocument, Finding, FindingEvidence
+from ..models.comparison import Comparison, ComparisonDocument, Finding, FindingEvidence, FindingReview
 from ..models.document import Document
 from ..models.fragment import DocumentFragment
 from ..models.processing_job import ProcessingJob
@@ -74,6 +74,38 @@ def run_findings(session: Session, comparison_id: int):
     return session.scalars(
         select(Finding).where(Finding.comparison_id == comparison_id).order_by(Finding.id)
     ).all()
+
+
+def run_reviews(session: Session, comparison_id: int):
+    return session.scalars(
+        select(FindingReview)
+        .join(Finding, Finding.id == FindingReview.finding_id)
+        .where(Finding.comparison_id == comparison_id)
+        .order_by(FindingReview.id)
+    ).all()
+
+
+def finding_for_review(session: Session, project_id: int, comparison_id: int, finding_id: int):
+    return session.execute(
+        select(Finding, ProcessingJob.status)
+        .join(Comparison, Comparison.id == Finding.comparison_id)
+        .join(ProcessingJob, ProcessingJob.comparison_id == Comparison.id)
+        .where(
+            Comparison.project_id == project_id,
+            Comparison.id == comparison_id,
+            Finding.id == finding_id,
+        )
+        .with_for_update(of=Finding)
+    ).one_or_none()
+
+
+def latest_review_id(session: Session, finding_id: int) -> int | None:
+    return session.scalar(
+        select(FindingReview.id)
+        .where(FindingReview.finding_id == finding_id)
+        .order_by(FindingReview.id.desc())
+        .limit(1)
+    )
 
 
 def text_evidence(session: Session, comparison: Comparison):

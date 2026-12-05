@@ -17,7 +17,7 @@ body { margin: 0; }
 
 a { color: var(--accent-dark); }
 
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 
 button { cursor: pointer; }
 
@@ -26,7 +26,7 @@ button:disabled, select:disabled {
   cursor: default;
 }
 
-:where(a, button, input, select, summary):focus-visible {
+:where(a, button, input, select, textarea, summary):focus-visible {
   outline: 3px solid #45b5db;
   outline-offset: 3px;
 }
@@ -79,7 +79,7 @@ svg { flex: none; }
   font-weight: 640;
 }
 
-input:not([type="checkbox"]), select {
+input:not([type="checkbox"]), select, textarea {
   width: 100%;
   min-width: 0;
   min-height: 2.7rem;
@@ -416,10 +416,11 @@ p { margin: 0.55rem 0 0; }
   background: currentColor;
 }
 
-.status[data-status="succeeded"], .status[data-status="compatible"] { background: #e7f5eb; color: #175637; }
+.status[data-status="succeeded"], .status[data-status="compatible"],
+.status[data-status="accepted"], .status[data-status="edited"] { background: #e7f5eb; color: #175637; }
 .status[data-status="failed"], .status[data-status="conflict"] { background: #fae9e9; color: #912b35; }
 .status[data-status="insufficient_data"] { background: #fff0d6; color: #784809; }
-.status[data-status="missing"] { background: #e9eff3; color: #4a6374; }
+.status[data-status="missing"], .status[data-status="rejected"] { background: #e9eff3; color: #4a6374; }
 
 .original-link {
   display: inline-flex;
@@ -556,6 +557,28 @@ p { margin: 0.55rem 0 0; }
 .rule-details { margin-top: 0.38rem; }
 
 .cause-hypothesis { white-space: pre-line; }
+
+.review-form { margin-top: 0.8rem; }
+.review-form textarea { resize: vertical; }
+
+.review-form fieldset {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.review-form .field { width: min(100%, 38rem); }
+
+.review-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.review-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.latest-review { margin-top: 0.6rem; padding-left: 0.65rem; border-left: 3px solid #86c3d8; }
+.review-journal td, .review-journal th { vertical-align: top; }
+.review-journal td .review-text:first-child { margin: 0; }
+.review-journal td .review-text { min-width: 10rem; }
 
 .report-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .error { color: #942b35; }

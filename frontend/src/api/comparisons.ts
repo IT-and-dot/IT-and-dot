@@ -27,6 +27,19 @@ export type FindingOutcome = "conflict" | "compatible" | "revision_changed" | "i
 export type FindingKind = "numeric_value" | "measurement_units" | "date_or_duration" | "terminology"
   | "revision_reference" | "requirement_logic" | "drawing" | "photograph";
 export type Severity = "low" | "medium" | "high";
+export type ReviewDecision = "accepted" | "rejected" | "edited";
+
+type ReviewInput = {
+  decision: ReviewDecision;
+  edited_proposal: string | null;
+  comment: string | null;
+  previous_review_id: string | null;
+};
+
+export type FindingReview = Omit<ReviewInput, "previous_review_id"> & {
+  id: string;
+  created_at: string;
+};
 
 export type Finding = {
   id: string;
@@ -39,6 +52,7 @@ export type Finding = {
   requires_expert: boolean;
   cause_hypothesis: string | null;
   evidence: Evidence[];
+  reviews: FindingReview[];
 };
 
 export type ComparisonDetail = ComparisonRun & { findings: Finding[] };
@@ -74,4 +88,17 @@ export async function createComparison(projectId: string, documentIds: string[])
     body: JSON.stringify({ document_ids: documentIds }),
   });
   return parseResponse(response, "Не удалось запустить сравнение.");
+}
+
+export async function createReview(
+  projectId: string, comparisonId: string, findingId: string, review: ReviewInput,
+): Promise<FindingReview> {
+  const url = endpoint(projectId) + "/" + encodeURIComponent(comparisonId)
+    + "/findings/" + encodeURIComponent(findingId) + "/reviews";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(review),
+  });
+  return parseResponse(response, "Не удалось сохранить решение.");
 }

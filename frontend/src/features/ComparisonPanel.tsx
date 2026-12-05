@@ -3,13 +3,14 @@ import type { FormEvent } from "react";
 
 import { createComparison, getComparison, listComparisons } from "../api/comparisons";
 import type {
-  ComparisonDetail, ComparisonRun, Evidence, Finding, FindingKind, FindingOutcome,
+  ComparisonDetail, ComparisonRun, Evidence, Finding, FindingKind, FindingOutcome, FindingReview,
 } from "../api/comparisons";
 import { originalUrl } from "../api/documents";
 import type { JobStatus, ProjectDocument } from "../api/documents";
 import { Icon } from "../components/Icon";
 import { Metrics } from "../components/Metrics";
 import type { WorkspaceView } from "../pages/ProjectsPage";
+import { canReview, FindingReviewForm, ReviewJournal } from "./FindingReviews";
 
 const jobLabels: Record<JobStatus, string> = {
   queued: "В очереди",
@@ -83,7 +84,14 @@ function SourceCard({ projectId, source }: { projectId: string; source: Evidence
   );
 }
 
-function FindingDetail({ projectId, finding }: { projectId: string; finding: Finding }) {
+type ReviewHandlers = {
+  onSaved: (findingId: string, review: FindingReview) => void;
+  onReload: () => void;
+};
+
+function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: ReviewHandlers & {
+  projectId: string; comparisonId: string; finding: Finding;
+}) {
   return (
     <article className="card finding">
       <div className="finding-header">
@@ -111,17 +119,17 @@ function FindingDetail({ projectId, finding }: { projectId: string; finding: Fin
           ) : <p className="muted">Причина не установлена.</p>}
         </div>
       )}
-      {(finding.proposed_change || finding.requires_expert) && (
-        <div className="finding-explanation expert-note">
-          <h3>{finding.proposed_change ? "Предложение по унификации" : "Экспертная проверка"}</h3>
-          <p>{finding.proposed_change || "Для согласования требуется решение эксперта."}</p>
-        </div>
+      {canReview(finding) && (
+        <FindingReviewForm projectId={projectId} comparisonId={comparisonId} finding={finding}
+          onSaved={(review) => onSaved(finding.id, review)} onReload={onReload} />
       )}
     </article>
   );
 }
 
-function Findings({ projectId, detail }: { projectId: string; detail: ComparisonDetail }) {
+function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
+  projectId: string; detail: ComparisonDetail;
+}) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [type, setType] = useState("");
   const [outcome, setOutcome] = useState("");
@@ -171,7 +179,8 @@ function Findings({ projectId, detail }: { projectId: string; detail: Comparison
         {findings.length === 0 && <p className="muted">Сопоставимых числовых требований не найдено.</p>}
         {findings.length > 0 && !visible.length && <p className="muted">По этим фильтрам ничего не найдено.</p>}
       </section>
-      {selected && <FindingDetail key={selected.id} projectId={projectId} finding={selected} />}
+      {selected && <FindingDetail key={selected.id} projectId={projectId} comparisonId={detail.id}
+        finding={selected} onSaved={onSaved} onReload={onReload} />}
     </>
   );
 }
@@ -355,19 +364,31 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
         </section>
       )}
       {active?.status === "succeeded" && (view === "analysis" ? (
-        <Findings key={active.id} projectId={projectId} detail={active} />
+        <Findings key={active.id} projectId={projectId} detail={active}
+          onReload={() => setLoadAttempt((attempt) => attempt + 1)}
+          onSaved={(findingId, review) => {
+            setDetail((current) => current?.id === active.id ? {
+              ...current,
+              findings: current.findings.map((item) => item.id === findingId
+                && !item.reviews.some(({ id }) => id === review.id)
+                ? { ...item, reviews: [...item.reviews, review] }
+                : item),
+            } : current);
+            setLoadAttempt((attempt) => attempt + 1);
+          }} />
       ) : (
         <>
           <Metrics items={[
             { label: "Документов в сравнении", value: active.documents.length, icon: "documents", accent: true },
             { label: "Найдено расхождений", value: active.findings.filter(({ outcome }) => outcome === "conflict").length, icon: "warning" },
-            { label: "Нужна проверка эксперта", value: active.findings.filter(({ requires_expert }) => requires_expert).length, icon: "analysis" },
+            { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length, icon: "analysis" },
           ]} />
+          <ReviewJournal findings={active.findings} describe={(finding) => kindLabels[finding.kind]} />
           <section className="card report" aria-labelledby="report-title">
             <div className="section-heading">
               <div>
                 <h2 id="report-title">Отчёт по сравнению</h2>
-                <p className="muted">Данные запуска, выводы правил и исходные цитаты.</p>
+                <p className="muted">Выводы правил, исходные цитаты и журнал решений.</p>
               </div>
               <div className="report-actions">
                 <a className="button secondary" href="#analysis">Открыть находки</a>

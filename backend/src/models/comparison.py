@@ -35,6 +35,12 @@ class Severity(StrEnum):
     high = "high"
 
 
+class ReviewDecision(StrEnum):
+    accepted = "accepted"
+    rejected = "rejected"
+    edited = "edited"
+
+
 class Comparison(Base):
     __tablename__ = "comparisons"
     __table_args__ = (Index("ix_comparisons_project_created", "project_id", "created_at", "id"),)
@@ -97,3 +103,21 @@ class FindingEvidence(Base):
         BigInteger, ForeignKey("document_fragments.id"), index=True,
     )
     highlight_regions: Mapped[list[list[float]] | None] = mapped_column(JSONB(none_as_null=True))
+
+
+class FindingReview(Base):
+    __tablename__ = "finding_reviews"
+    __table_args__ = (
+        Index("ix_finding_reviews_finding_created", "finding_id", "created_at"),
+        CheckConstraint(
+            "(decision = 'edited') = (edited_proposal IS NOT NULL)",
+            name="reviews_edited_proposal",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    finding_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("findings.id"))
+    decision: Mapped[ReviewDecision] = mapped_column(Enum(ReviewDecision, name="review_decision"))
+    edited_proposal: Mapped[str | None] = mapped_column(Text)
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

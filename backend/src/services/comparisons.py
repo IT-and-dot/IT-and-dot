@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from ..models.comparison import Comparison
+from ..models.comparison import Comparison, FindingOutcome, FindingReview, ReviewDecision
 from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
 from .comparison_rules import RULESET_VERSION
@@ -9,6 +9,37 @@ from .documents import require_project
 
 class InvalidComparison(ValueError):
     pass
+
+
+class FindingNotFound(LookupError):
+    pass
+
+
+def review_finding(
+    session: Session, project_id: int, comparison_id: int, finding_id: int,
+    decision: ReviewDecision, edited_proposal: str | None, comment: str | None,
+    previous_review_id: int | None,
+) -> FindingReview:
+    with session.begin():
+        target = repository.finding_for_review(session, project_id, comparison_id, finding_id)
+        if target is None:
+            raise FindingNotFound()
+        finding, status = target
+        has_proposal = bool(finding.proposed_change and finding.proposed_change.strip())
+        if status != JobStatus.succeeded or not (
+            finding.outcome == FindingOutcome.conflict or finding.requires_expert or has_proposal
+        ):
+            raise InvalidComparison("По этой находке нельзя записать решение.")
+        if decision == ReviewDecision.accepted and not has_proposal:
+            raise InvalidComparison("У этой находки нет предложения. Укажите свою формулировку.")
+        if repository.latest_review_id(session, finding_id) != previous_review_id:
+            raise InvalidComparison("Решение уже обновилось. Проверьте последнее решение и повторите сохранение.")
+        review = FindingReview(
+            finding_id=finding_id, decision=decision, edited_proposal=edited_proposal, comment=comment,
+        )
+        session.add(review)
+        session.flush()
+    return review
 
 
 def create_comparison(
