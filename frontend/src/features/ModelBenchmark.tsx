@@ -12,8 +12,9 @@ export function ModelBenchmark() {
   return (
     <section className="analytics-card benchmark" aria-labelledby="benchmark-title">
       <h2 id="benchmark-title">Сравнение моделей</h2>
+      <p className="analytics-subtle benchmark-source" id="benchmark-source">Эксперт кейса предоставил 8 документов. Команда вручную разметила в них {benchmark.expected} расхождений для проверки моделей.</p>
       <div className="analytics-table-scroll" tabIndex={0} role="region" aria-labelledby="benchmark-title">
-        <table className="analytics-table" aria-labelledby="benchmark-title">
+        <table className="analytics-table" aria-labelledby="benchmark-title" aria-describedby="benchmark-source">
           <thead><tr>
             <th scope="col">Модель</th><th scope="col">Найдено из {benchmark.expected}</th>
             <th scope="col">Ложные тревоги</th><th scope="col">Точность</th><th scope="col">Время</th>

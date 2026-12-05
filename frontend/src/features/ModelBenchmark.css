@@ -1,5 +1,6 @@
 .analytics-project-title { margin: .55rem 0 0; font-size: 1.15rem; }
-.benchmark h2 { margin: 0 0 .85rem; font-size: 1.1rem; }
+.benchmark h2 { margin: 0 0 .25rem; font-size: 1.1rem; }
+.benchmark .benchmark-source { margin: 0 0 .85rem; }
 .benchmark table { font-variant-numeric: tabular-nums; }
 @media (max-width: 47rem) {
   .benchmark tr > :first-child { position: sticky; left: 0; background: white; }

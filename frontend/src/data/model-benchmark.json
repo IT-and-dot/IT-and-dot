@@ -2,16 +2,16 @@
   "expected": 20,
   "models": [
     {
-      "model": "YandexGPT",
-      "matched": 20,
-      "falseAlarms": 3,
-      "seconds": 18.11
-    },
-    {
       "model": "DeepSeek",
       "matched": 20,
       "falseAlarms": 0,
       "seconds": 74.54
+    },
+    {
+      "model": "YandexGPT",
+      "matched": 20,
+      "falseAlarms": 3,
+      "seconds": 18.11
     },
     {
       "model": "Qwen",
