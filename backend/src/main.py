@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from .api.analytics import router as analytics_router
 from .api.comparisons import router as comparisons_router
 from .api.documents import router as documents_router
 from .api.health import router as health_router
@@ -16,3 +17,4 @@ app.include_router(health_router, prefix="/api")
 app.include_router(projects_router, prefix="/api")
 app.include_router(documents_router, prefix="/api")
 app.include_router(comparisons_router, prefix="/api")
+app.include_router(analytics_router, prefix="/api")

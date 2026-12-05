@@ -5,20 +5,24 @@ import { createProject, listProjects } from "../api/projects";
 import type { Project } from "../api/projects";
 import logo from "../assets/t1.png";
 import { Icon } from "../components/Icon";
+import { AnalyticsPanel } from "../features/AnalyticsPanel";
 import { DocumentRegistry } from "../features/DocumentRegistry";
 
 const views = {
   documents: { label: "Документы", title: "Документы проекта", icon: "documents" },
   analysis: { label: "Анализ", title: "Анализ документов", icon: "analysis" },
   results: { label: "Результаты", title: "Результаты сравнения", icon: "results" },
+  analytics: { label: "Статистика", title: "Статистика проекта", icon: "chart" },
 } as const;
 
-export type WorkspaceView = keyof typeof views;
+type PageView = keyof typeof views;
+export type WorkspaceView = Exclude<PageView, "analytics">;
 
-function getView(): WorkspaceView {
+function getView(): PageView {
   const hash = window.location.hash;
   if (hash === "#analysis") return "analysis";
   if (hash === "#results") return "results";
+  if (hash === "#analytics") return "analytics";
   return "documents";
 }
 
@@ -160,7 +164,9 @@ export function ProjectsPage() {
             </button>
           </div>
         )}
-        {active && <DocumentRegistry key={active.id} project={active} view={view} />}
+        {active && (view === "analytics"
+          ? <AnalyticsPanel key={active.id} projectId={active.id} />
+          : <DocumentRegistry key={active.id} project={active} view={view} />)}
       </main>
 
       <dialog ref={dialog} className="project-dialog" aria-labelledby="create-title"

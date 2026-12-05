@@ -29,12 +29,26 @@ services:
       timeout: 3s
       retries: 12
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8-alpine
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-analytics}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-local-analytics-only}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/analytics.sql:/docker-entrypoint-initdb.d/analytics.sql:ro
+
   backend:
     image: ${COMPOSE_PROJECT_NAME}-backend
     build:
       context: ../backend
     environment: &backend-settings
       <<: *postgres-settings
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL-http://clickhouse:8123}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-analytics}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-local-analytics-only}
       POSTGRES_HOST: db
       S3_ENDPOINT_URL: http://s3:8333
       S3_BUCKET: ${S3_BUCKET:-documents}
@@ -83,3 +97,4 @@ services:
 volumes:
   postgres-data:
   s3-data:
+  clickhouse-data:

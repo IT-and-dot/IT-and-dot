@@ -9,6 +9,9 @@ from sqlalchemy import text
 from ..db import session_factory
 from ..repositories.processing_jobs import Attempt, fail_or_retry, recover, running_attempt, take_next
 
+from ..services.clickhouse import ClickHouse
+from .analytics import publish_analytics
+
 logger = logging.getLogger(__name__)
 WORKER_LOCK = 617934001
 
@@ -51,6 +54,8 @@ def main() -> None:
         raise ValueError("Worker timeout and attempt limit must be positive")
 
     factory = session_factory()
+    clickhouse = ClickHouse()
+    next_analytics_at = 0.0
     with factory.kw["bind"].connect() as lock:
         acquired = lock.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK})
         lock.commit()
@@ -66,6 +71,9 @@ def main() -> None:
             lock.commit()
             with factory.begin() as session:
                 attempt = take_next(session, max_attempts)
+            if clickhouse.url and time.monotonic() >= next_analytics_at:
+                retry_after = publish_analytics(factory, clickhouse)
+                next_analytics_at = time.monotonic() + retry_after
             if attempt is None:
                 time.sleep(2)
             else:
