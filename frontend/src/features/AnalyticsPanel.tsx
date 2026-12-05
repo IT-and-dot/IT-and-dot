@@ -149,7 +149,6 @@ function ReviewBreakdown({ totals }: { totals: AnalyticsMetrics }) {
             <dt>Среднее время до решения</dt>
             <dd>{averageDuration(totals.review_duration_ms, decisions)}</dd>
           </dl>
-          <p className="analytics-subtle">От завершения сравнения до сохранения решения.</p>
         </>
       )}
     </section>
