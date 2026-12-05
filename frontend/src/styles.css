@@ -562,13 +562,12 @@ p { margin: 0.55rem 0 0; }
 .analysis-controls h2 { font-size: 1.15rem; }
 
 .analysis-controls .history-run-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.65rem;
 }
 
-.history-run-controls .field { flex: 1 1 18rem; }
+.history-run-controls > .button { justify-self: end; }
 .analysis-controls .history + .comparison-composer {
   margin-top: 0.9rem;
   padding-top: 0.9rem;
