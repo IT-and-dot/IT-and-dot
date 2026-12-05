@@ -1,0 +1,61 @@
+name: CI and deploy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Run backend tests
+        run: |
+          docker build --tag it-and-dot-ci-backend backend
+          docker run --rm --volume "$PWD/tests:/tests:ro" it-and-dot-ci-backend python -m unittest discover -s /tests/unit
+      - name: Build frontend
+        run: docker build frontend
+      - name: Validate deployment configuration
+        env:
+          SITE_DOMAIN: demo.example.org
+        run: |
+          bash -n infra/deploy.sh
+          docker compose -f infra/compose.yaml -f infra/compose.https.yaml config --quiet
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: vps-production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy checked revision to VPS
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_SSH_KEY:?Configure the deployment SSH key}"
+          : "${DEPLOY_KNOWN_HOSTS:?Configure the verified VPS host key}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          printf '%s\n' "$GH_TOKEN" | ssh -T -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" -o ConnectTimeout=15 \
+            -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
+            root@195.19.12.35 "deploy $GITHUB_SHA"

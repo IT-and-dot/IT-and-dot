@@ -19,6 +19,7 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CADDY_EXTRA_CONFIG_DIR:-./caddy.d}:/etc/caddy/extra:ro
       - caddy-data:/data
       - caddy-config:/config
 

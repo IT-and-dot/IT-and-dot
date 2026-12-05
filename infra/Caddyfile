@@ -1,7 +1,10 @@
 {
 	acme_ca https://acme-v02.api.letsencrypt.org/directory
+	import /etc/caddy/extra/*.global
 }
 
 {$SITE_DOMAIN} {
 	reverse_proxy web:80
 }
+
+import /etc/caddy/extra/*.site
