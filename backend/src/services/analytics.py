@@ -1,6 +1,8 @@
 import json
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta
+from collections.abc import Iterator
+from datetime import date, datetime, time, timedelta
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
@@ -9,9 +11,29 @@ from .clickhouse import ClickHouse
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 
+
+class Granularity(StrEnum):
+    hour = "hour"
+    day = "day"
+    week = "week"
+    month = "month"
+    year = "year"
+
+
+MAX_PERIOD_DAYS = {
+    Granularity.hour: 7,
+    Granularity.day: 365,
+    Granularity.week: 1095,
+    Granularity.month: 1095,
+    Granularity.year: 1095,
+}
+
 DASHBOARD_QUERY = """
 SELECT
-    toDate(occurred_at, 'Europe/Moscow') AS day,
+    formatDateTime(
+        toDateTime(dateTrunc({granularity:String}, occurred_at, 'Europe/Moscow'), 'Europe/Moscow'),
+        '%Y-%m-%dT%H:%i:%S', 'Europe/Moscow'
+    ) AS bucket_start,
     if(event_type = 'comparison', model, '') AS comparison_model,
     countIf(event_type = 'preparation' AND status = 'succeeded') AS preparations,
     countIf(event_type = 'comparison' AND status = 'succeeded') AS comparisons,
@@ -30,8 +52,8 @@ FROM analytics_events FINAL
 WHERE project_id = {project_id:UInt64}
     AND occurred_at >= toDateTime({first_day:Date}, 'Europe/Moscow')
     AND occurred_at < toDateTime({next_day:Date}, 'Europe/Moscow')
-GROUP BY day, comparison_model
-ORDER BY day, comparison_model
+GROUP BY bucket_start, comparison_model
+ORDER BY bucket_start, comparison_model
 FORMAT JSONEachRow
 """
 
@@ -56,6 +78,10 @@ class AnalyticsDay(AnalyticsMetrics):
     day: date
 
 
+class AnalyticsBucket(AnalyticsMetrics):
+    start: datetime
+
+
 class ModelMetrics(BaseModel):
     model: str
     comparisons: int
@@ -65,35 +91,66 @@ class ModelMetrics(BaseModel):
 
 class AnalyticsDashboard(BaseModel):
     totals: AnalyticsMetrics
-    days: list[AnalyticsDay]
+    granularity: Granularity
+    buckets: list[AnalyticsBucket]
+    days: list[AnalyticsDay] | None = None
     models: list[ModelMetrics]
 
 
-def dashboard(clickhouse: ClickHouse, project_id: int, days: int) -> AnalyticsDashboard:
+def bucket_starts(first_day: date, next_day: date, granularity: Granularity) -> Iterator[datetime]:
+    if granularity == Granularity.week:
+        first_day -= timedelta(days=first_day.weekday())
+    elif granularity == Granularity.month:
+        first_day = first_day.replace(day=1)
+    elif granularity == Granularity.year:
+        first_day = first_day.replace(month=1, day=1)
+
+    start = datetime.combine(first_day, time.min)
+    while start.date() < next_day:
+        yield start
+        if granularity == Granularity.month:
+            start = (start + timedelta(days=32)).replace(day=1)
+        elif granularity == Granularity.year:
+            start = start.replace(year=start.year + 1)
+        elif granularity == Granularity.hour:
+            start += timedelta(hours=1)
+        else:
+            start += timedelta(days=7 if granularity == Granularity.week else 1)
+
+
+def dashboard(
+    clickhouse: ClickHouse, project_id: int, days: int, granularity: Granularity = Granularity.day,
+) -> AnalyticsDashboard:
     today = datetime.now(MOSCOW).date()
     first_day = today - timedelta(days=days - 1)
+    next_day = today + timedelta(days=1)
     raw = clickhouse.request(
-        DASHBOARD_QUERY, param_project_id=project_id,
-        param_first_day=first_day.isoformat(), param_next_day=(today + timedelta(days=1)).isoformat(),
+        DASHBOARD_QUERY, param_project_id=project_id, param_granularity=granularity.value,
+        param_first_day=first_day.isoformat(), param_next_day=next_day.isoformat(),
     )
     totals: Counter = Counter()
-    timeline: dict[date, Counter] = defaultdict(Counter)
+    timeline: dict[datetime, Counter] = defaultdict(Counter)
     models: dict[str, Counter] = defaultdict(Counter)
     for line in raw.splitlines():
         row = json.loads(line)
         model = row.pop("comparison_model")
-        day = date.fromisoformat(row.pop("day"))
+        start = datetime.fromisoformat(row.pop("bucket_start"))
         metrics = AnalyticsMetrics.model_validate(row).model_dump()
         totals.update(metrics)
-        timeline[day].update(metrics)
+        timeline[start].update(metrics)
         if model and metrics["comparisons"]:
             models[model].update(metrics)
     return AnalyticsDashboard(
         totals=AnalyticsMetrics.model_validate(totals),
-        days=[
-            AnalyticsDay(day=day, **timeline[day])
-            for day in (first_day + timedelta(days=offset) for offset in range(days))
+        granularity=granularity,
+        buckets=[
+            AnalyticsBucket(start=start.replace(tzinfo=MOSCOW), **timeline[start])
+            for start in bucket_starts(first_day, next_day, granularity)
         ],
+        days=[
+            AnalyticsDay(day=start.date(), **timeline[start])
+            for start in bucket_starts(first_day, next_day, granularity)
+        ] if granularity == Granularity.day else None,
         models=[
             ModelMetrics(model=model, **metrics)
             for model, metrics in sorted(models.items(), key=lambda entry: (-entry[1]["comparisons"], entry[0]))

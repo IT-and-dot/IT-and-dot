@@ -1,16 +1,47 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { getAnalytics } from "../api/analytics";
-import type { AnalyticsData, AnalyticsDay, AnalyticsMetrics } from "../api/analytics";
+import type { AnalyticsBucket, AnalyticsData, AnalyticsGranularity, AnalyticsMetrics } from "../api/analytics";
 import { Icon } from "../components/Icon";
 
 const integer = new Intl.NumberFormat("ru-RU");
 const decimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
-const shortDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
-const fullDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
+const moscow = "Europe/Moscow";
+const shortDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: moscow });
+const fullDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: moscow });
+const clockTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: moscow });
+const monthYear = new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric", timeZone: moscow });
+const yearOnly = new Intl.DateTimeFormat("ru-RU", { year: "numeric", timeZone: moscow });
 
-const dateLabel = (value: string, format: Intl.DateTimeFormat) => format.format(new Date(value));
+const periods = [
+  { days: 1, label: "Сегодня" },
+  { days: 7, label: "7 дней" },
+  { days: 30, label: "30 дней" },
+  { days: 90, label: "90 дней" },
+  { days: 365, label: "1 год" },
+  { days: 1095, label: "3 года" },
+];
+
+const granularities: Record<AnalyticsGranularity, { label: string; title: string; maxDays: number }> = {
+  hour: { label: "Час", title: "Сравнения по часам", maxDays: 7 },
+  day: { label: "День", title: "Сравнения по дням", maxDays: 365 },
+  week: { label: "Неделя", title: "Сравнения по неделям", maxDays: 1095 },
+  month: { label: "Месяц", title: "Сравнения по месяцам", maxDays: 1095 },
+  year: { label: "Год", title: "Сравнения по годам", maxDays: 1095 },
+};
+
+function bucketLabel(value: string, granularity: AnalyticsGranularity, detailed = false) {
+  const date = new Date(value);
+  const day = (detailed ? fullDate : shortDate).format(date);
+  switch (granularity) {
+    case "hour": return `${day}, ${clockTime.format(date)}`;
+    case "week": return detailed ? `Неделя с ${day}` : day;
+    case "month": return monthYear.format(date);
+    case "year": return yearOnly.format(date);
+    default: return day;
+  }
+}
 
 function averageDuration(total: number, count: number) {
   if (!count) return "—";
@@ -26,39 +57,52 @@ function conflictRate(conflicts: number, comparisons: number) {
   return comparisons ? `${decimal.format(conflicts / comparisons * 100)}%` : "—";
 }
 
-function Timeline({ values }: { values: AnalyticsDay[] }) {
+function Timeline({ values, granularity }: { values: AnalyticsBucket[]; granularity: AnalyticsGranularity }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const current = values.find((item) => item.day === picked)
+  const scrollArea = useRef<HTMLDivElement>(null);
+  const current = values.find((item) => item.start === picked)
     ?? values.slice().reverse().find((item) => item.comparisons > 0) ?? values[values.length - 1];
   const max = Math.max(1, ...values.map((item) => item.comparisons));
+  const title = granularities[granularity].title;
+
+  useEffect(() => {
+    const area = scrollArea.current;
+    const bar = area?.querySelector('[aria-pressed="true"]');
+    if (!area || !bar) return;
+    const distance = bar.getBoundingClientRect().right - area.getBoundingClientRect().right;
+    if (distance > 0) area.scrollLeft += distance + 36;
+  }, [values]);
+
   return (
-    <section className="analytics-card analytics-timeline" aria-label="Сравнения по дням">
+    <section className="analytics-card analytics-timeline" aria-label={title}>
       <div className="analytics-card-heading">
-        <h2>Сравнения по дням</h2>
+        <h2>{title}</h2>
         <span className="analytics-subtle">Московское время</span>
       </div>
       <div className="analytics-chart-key">
         <span><i data-series="regular" />Без найденных расхождений</span>
         <span><i data-series="conflict" />С расхождениями</span>
       </div>
-      <div className="analytics-chart-scroll">
-        <div className="analytics-chart-area" style={{ minWidth: Math.max(0, values.length * 12) }}>
-          <div className="analytics-chart" aria-label="Выберите день, чтобы увидеть количество сравнений">
+      <div className="analytics-chart-scroll" ref={scrollArea}>
+        <div className="analytics-chart-area" style={{ minWidth: values.length * (granularity === "hour" ? 22 : 12) }}>
+          <div className="analytics-chart" aria-label="Выберите интервал, чтобы увидеть количество сравнений">
             {values.map((item, index) => {
               const showDate = index === 0 || index === values.length - 1
-                || (values.length > 7 && index % Math.ceil(values.length / 5) === 0);
+                || (index % Math.ceil(values.length / 5) === 0 && index < values.length - Math.ceil(values.length / 10));
               return (
-                <button key={item.day} type="button" className="analytics-chart-day"
-                  aria-pressed={current.day === item.day}
-                  aria-label={`${dateLabel(item.day, fullDate)}, сравнений ${item.comparisons}, с расхождениями ${item.comparisons_with_conflicts}`}
-                  onPointerEnter={() => setPicked(item.day)} onFocus={() => setPicked(item.day)}
-                  onClick={() => setPicked(item.day)}>
+                <button key={item.start} type="button" className="analytics-chart-bucket"
+                  aria-pressed={current.start === item.start}
+                  aria-label={`${bucketLabel(item.start, granularity, true)}, сравнений ${item.comparisons}, с расхождениями ${item.comparisons_with_conflicts}`}
+                  onPointerEnter={() => setPicked(item.start)} onFocus={() => setPicked(item.start)}
+                  onClick={() => setPicked(item.start)}>
                   <span className="analytics-bar" aria-hidden="true">
                     <span data-series="conflict" style={{ height: `${item.comparisons_with_conflicts / max * 100}%` }} />
                     <span data-series="regular"
                       style={{ height: `${(item.comparisons - item.comparisons_with_conflicts) / max * 100}%` }} />
                   </span>
-                  {showDate && <span className="analytics-axis-label" aria-hidden="true">{dateLabel(item.day, shortDate)}</span>}
+                  {showDate && <span className="analytics-axis-label" aria-hidden="true">
+                    {bucketLabel(item.start, granularity)}
+                  </span>}
                 </button>
               );
             })}
@@ -66,7 +110,7 @@ function Timeline({ values }: { values: AnalyticsDay[] }) {
         </div>
       </div>
       <p className="analytics-chart-detail">
-        <strong>{dateLabel(current.day, fullDate)}</strong>
+        <strong>{bucketLabel(current.start, granularity, true)}</strong>
         <span>Сравнений {integer.format(current.comparisons)}</span>
         <span>С расхождениями {integer.format(current.comparisons_with_conflicts)}</span>
       </p>
@@ -127,7 +171,7 @@ function Dashboard({ data }: { data: AnalyticsData }) {
           <small>из {integer.format(totals.findings)} находок</small>
         </div>
       </dl>
-      <Timeline values={data.days} />
+      <Timeline values={data.buckets} granularity={data.granularity} />
       <div className="analytics-columns">
         <section className="analytics-card">
           <div className="analytics-card-heading"><h2>Время обработки</h2><Icon name="clock" /></div>
@@ -169,6 +213,7 @@ function Dashboard({ data }: { data: AnalyticsData }) {
 
 export function AnalyticsPanel({ projectId }: { projectId: string }) {
   const [days, setDays] = useState(30);
+  const [granularity, setGranularity] = useState<AnalyticsGranularity>("day");
   const [version, setVersion] = useState(0);
   const [data, setData] = useState<AnalyticsData>();
   const [failed, setFailed] = useState(false);
@@ -176,13 +221,20 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]);
-    void getAnalytics(projectId, days, signal).then((result) => {
+    void getAnalytics(projectId, days, granularity, signal).then((result) => {
       if (!controller.signal.aborted) setData(result);
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [projectId, days, version]);
+  }, [projectId, days, granularity, version]);
+
+  function chooseGranularity(next: AnalyticsGranularity) {
+    setGranularity(next);
+    setDays((current) => Math.min(current, granularities[next].maxDays));
+    setData(undefined);
+    setFailed(false);
+  }
 
   function refresh() {
     setFailed(false);
@@ -193,25 +245,41 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
   return (
     <section className="analytics-dashboard" aria-label="Аналитика проекта">
       <div className="analytics-toolbar">
-        <label className="field">
-          <span>Период</span>
-          <select value={days} onChange={(event) => {
-            setDays(Number(event.target.value));
-            setData(undefined);
-            setFailed(false);
-          }}>
-            <option value={7}>Последние 7 дней</option>
-            <option value={30}>Последние 30 дней</option>
-            <option value={90}>Последние 90 дней</option>
-          </select>
-        </label>
+        <div className="analytics-filters">
+          <label className="field">
+            <span>Период</span>
+            <span className="select-field">
+              <Icon name="clock" />
+              <select value={days} onChange={(event) => {
+                setDays(Number(event.target.value));
+                setData(undefined);
+                setFailed(false);
+              }}>
+                {periods.filter((period) => period.days <= granularities[granularity].maxDays).map((period) => (
+                  <option key={period.days} value={period.days}>{period.label}</option>
+                ))}
+              </select>
+            </span>
+          </label>
+          <label className="field">
+            <span>Детализация</span>
+            <span className="select-field">
+              <Icon name="chart" />
+              <select value={granularity} onChange={(event) => chooseGranularity(event.target.value as AnalyticsGranularity)}>
+                {Object.entries(granularities).map(([id, option]) => (
+                  <option key={id} value={id}>{option.label}</option>
+                ))}
+              </select>
+            </span>
+          </label>
+        </div>
         <button type="button" className="button secondary" onClick={refresh}>Обновить</button>
       </div>
       {failed && <p className="state-card error" role="alert">Аналитика временно недоступна. Попробуйте обновить данные.</p>}
       {!data && !failed && <p className="state-card" role="status">Загружаем аналитику…</p>}
       {data && (
         Object.values(data.totals).some(Boolean)
-          ? <Dashboard key={days} data={data} />
+          ? <Dashboard key={`${days}:${granularity}`} data={data} />
           : <p className="state-card">За выбранный период событий пока нет.</p>
       )}
     </section>

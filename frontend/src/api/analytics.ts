@@ -14,11 +14,14 @@ export type AnalyticsMetrics = {
   review_duration_ms: number;
 };
 
-export type AnalyticsDay = AnalyticsMetrics & { day: string };
+export type AnalyticsGranularity = "hour" | "day" | "week" | "month" | "year";
+
+export type AnalyticsBucket = AnalyticsMetrics & { start: string };
 
 export type AnalyticsData = {
   totals: AnalyticsMetrics;
-  days: AnalyticsDay[];
+  granularity: AnalyticsGranularity;
+  buckets: AnalyticsBucket[];
   models: {
     model: string;
     comparisons: number;
@@ -27,8 +30,11 @@ export type AnalyticsData = {
   }[];
 };
 
-export async function getAnalytics(projectId: string, days: number, signal: AbortSignal): Promise<AnalyticsData> {
-  const response = await fetch(`/api/projects/${projectId}/analytics?days=${days}`, {
+export async function getAnalytics(
+  projectId: string, days: number, granularity: AnalyticsGranularity, signal: AbortSignal,
+): Promise<AnalyticsData> {
+  const query = new URLSearchParams({ days: String(days), granularity });
+  const response = await fetch(`/api/projects/${projectId}/analytics?${query}`, {
     signal, cache: "no-store",
   });
   if (!response.ok) throw new Error("Не удалось загрузить аналитику");
