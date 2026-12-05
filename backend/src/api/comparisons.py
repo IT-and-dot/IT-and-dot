@@ -13,6 +13,7 @@ from ..models.document import Document
 from ..models.processing_job import JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
 from ..services import comparisons as service
+from ..services.comparison_rules import DURATION_LABELS, UNITS, normalize
 from ..services.documents import ProjectNotFound, require_project
 from ..storage.s3 import StorageError, storage
 from .documents import DatabaseSession, Identifier, stream_object
@@ -51,6 +52,8 @@ class EvidenceResponse(BaseModel):
     page_number: int | None
     line_start: int | None
     line_end: int | None
+    attribute: str
+    value_label: str | None
 
 
 class ImageEvidenceResponse(BaseModel):
@@ -112,6 +115,17 @@ class ComparisonDetail(ComparisonSummary):
 
 def document_response(document: Document) -> ComparedDocument:
     return ComparedDocument(id=str(document.id), name=document.title or document.original_filename)
+
+
+def value_label(value: object, unit: str | None) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    label = str(value).strip()
+    if not label or len(label) > 48:
+        return None
+    normalized_unit = normalize(unit)
+    display_unit = DURATION_LABELS.get(UNITS.get(normalized_unit, ""), (unit or "").strip())
+    return " ".join(part for part in (label, display_unit) if part)
 
 
 def summary(
@@ -196,6 +210,8 @@ def get_comparison(
                 page_number=fragment.page_number,
                 line_start=line_start,
                 line_end=line_end,
+                attribute=claim.attribute,
+                value_label=value_label(claim.value, claim.unit),
             ))
         for link, fragment, document in repository.image_evidence(session, comparison):
             image_url = (

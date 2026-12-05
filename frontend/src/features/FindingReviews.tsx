@@ -28,6 +28,7 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
   const titleId = useId();
   const proposal = finding.proposed_change?.trim() || null;
   const latest = finding.reviews.at(-1);
+  const [open, setOpen] = useState(false);
   const [decision, setDecision] = useState<ReviewDecision>(proposal ? "accepted" : "edited");
   const [text, setText] = useState(latest?.edited_proposal ?? proposal ?? "");
   const [comment, setComment] = useState("");
@@ -49,6 +50,7 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
         previous_review_id: latest?.id ?? null,
       });
       setComment("");
+      setOpen(false);
       setFeedback({ error: false, message: "Решение сохранено в журнале." });
       onSaved(review);
     } catch (error) {
@@ -66,11 +68,16 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
     <section className="finding-explanation expert-note" aria-labelledby={titleId}>
       <div className="section-heading">
         <h3 id={titleId}>Экспертная проверка</h3>
-        <span className="status" data-status={latest?.decision ?? "missing"}>
-          {latest ? decisionLabels[latest.decision] : "Ожидает решения"}
-        </span>
+        <div className="review-toolbar">
+          <span className="status" data-status={latest?.decision ?? "missing"}>
+            {latest ? decisionLabels[latest.decision] : "Ожидает решения"}
+          </span>
+          <button type="button" className={open ? "button secondary" : "button"} disabled={saving}
+            aria-expanded={open} aria-controls={titleId + "-form"} onClick={() => setOpen(!open)}>
+            {open ? "Свернуть" : latest ? "Новое решение" : "Принять решение"}
+          </button>
+        </div>
       </div>
-      {proposal && <p className="review-text"><strong>Предложение по унификации.</strong> {proposal}</p>}
       {latest && (latest.edited_proposal || latest.comment) && (
         <div className="latest-review">
           {latest.edited_proposal && <p className="review-text"><strong>Согласованная формулировка.</strong> {latest.edited_proposal}</p>}
@@ -78,7 +85,7 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
         </div>
       )}
 
-      <form className="review-form" onSubmit={submit}>
+      <form className="review-form" id={titleId + "-form"} onSubmit={submit} hidden={!open}>
         <fieldset disabled={saving}>
           <label className="field">
             <span>Решение эксперта</span>
@@ -118,12 +125,12 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
             {saving ? "Сохраняем…" : latest ? "Сохранить новое решение" : "Сохранить решение"}
           </button>
         </fieldset>
-        {feedback && (
-          <p className={feedback.error ? "error" : "feedback"} role={feedback.error ? "alert" : "status"}>
-            {feedback.message}
-          </p>
-        )}
       </form>
+      {feedback && (
+        <p className={feedback.error ? "error" : "feedback"} role={feedback.error ? "alert" : "status"}>
+          {feedback.message}
+        </p>
+      )}
     </section>
   );
 }

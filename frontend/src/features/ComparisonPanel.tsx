@@ -46,6 +46,12 @@ function findingOutcomeLabel({ kind, outcome }: Finding): string {
   return outcomeLabels[outcome];
 }
 
+function findingTitle(finding: Finding): string {
+  const source = finding.evidence.find((item) => "quote" in item);
+  const attribute = source?.attribute?.trim();
+  return attribute ? attribute.charAt(0).toLocaleUpperCase("ru") + attribute.slice(1) : kindLabels[finding.kind];
+}
+
 function pending(status: JobStatus) {
   return status === "queued" || status === "running";
 }
@@ -83,8 +89,8 @@ function VisualSource({ source, showHighlights }: { source: ImageEvidence; showH
   );
 }
 
-function SourceCard({ projectId, source, showHighlights }: {
-  projectId: string; source: Evidence; showHighlights: boolean;
+function SourceCard({ projectId, source, showHighlights, showValue }: {
+  projectId: string; source: Evidence; showHighlights: boolean; showValue: boolean;
 }) {
   const image = "image_url" in source;
   const location = sourceLocation(source);
@@ -95,6 +101,7 @@ function SourceCard({ projectId, source, showHighlights }: {
         <Icon name="file" />
         <div><strong>{source.document.name}</strong>{location && <small>{location}</small>}</div>
       </div>
+      {!image && showValue && source.value_label && <p className="source-value">{source.value_label}</p>}
       {image ? <VisualSource source={source} showHighlights={showHighlights} /> : <blockquote>{source.quote}</blockquote>}
       {!image && offset >= 0 && source.source_text !== source.quote && (
         <details>
@@ -114,6 +121,30 @@ function SourceCard({ projectId, source, showHighlights }: {
   );
 }
 
+function Cause({ finding, projectId }: { finding: Finding; projectId: string }) {
+  const hypothesis = finding.cause_hypothesis?.trim();
+  const match = hypothesis?.match(/^([\s\S]+)\nОснование в источнике №\s*(\d+)\n«([\s\S]+)»$/);
+  const source = match && finding.evidence.find((item) => item.position === Number(match[2]) && "quote" in item);
+
+  return (
+    <section className="finding-advice">
+      <h3>Возможная причина</h3>
+      {hypothesis ? (
+        <p className="cause-hypothesis"><strong>Гипотеза.</strong> {match?.[1] ?? hypothesis}</p>
+      ) : <p className="muted">Причина не установлена.</p>}
+      {match && (
+        <details>
+          <summary>Цитата-основание</summary>
+          <blockquote>{match[3]}</blockquote>
+          {source && <a className="original-link" href={originalUrl(projectId, source.document.id)} download>
+            <Icon name="download" /> {source.document.name}
+          </a>}
+        </details>
+      )}
+    </section>
+  );
+}
+
 type ReviewHandlers = {
   onSaved: (findingId: string, review: FindingReview) => void;
   onReload: () => void;
@@ -123,12 +154,14 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
   projectId: string; comparisonId: string; finding: Finding;
 }) {
   const [showHighlights, setShowHighlights] = useState(true);
-  const visual = finding.kind === "drawing" || finding.kind === "photograph";
+  const reviewable = canReview(finding);
+  const proposal = finding.proposed_change?.trim();
+  const showAdvice = reviewable || !!finding.cause_hypothesis;
   const hasHighlights = finding.evidence.some((source) => "image_url" in source && source.highlight_regions.length > 0);
   return (
     <article className="card finding">
       <div className="finding-header">
-        <h2>{kindLabels[finding.kind]}</h2>
+        <h2>{findingTitle(finding)}</h2>
         <span className="status" data-status={finding.outcome}>{findingOutcomeLabel(finding)}</span>
       </div>
       {hasHighlights && (
@@ -140,7 +173,7 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
       {finding.evidence.length > 0 && (
         <ol className="evidence-grid" aria-label="Источники">
           {finding.evidence.map((source) => <SourceCard key={source.position} projectId={projectId} source={source}
-            showHighlights={showHighlights} />)}
+            showHighlights={showHighlights} showValue={finding.outcome !== "insufficient_data"} />)}
         </ol>
       )}
       <div className="finding-explanation">
@@ -151,15 +184,18 @@ function FindingDetail({ projectId, comparisonId, finding, onSaved, onReload }: 
           <code>{finding.rule_code}</code>
         </details>
       </div>
-      {!visual && (finding.outcome === "conflict" || finding.cause_hypothesis) && (
-        <div className="finding-explanation">
-          <h3>Причина расхождения</h3>
-          {finding.cause_hypothesis ? (
-            <p className="cause-hypothesis"><strong>Гипотеза.</strong> {finding.cause_hypothesis}</p>
-          ) : <p className="muted">Причина не установлена.</p>}
+      {showAdvice && (
+        <div className="finding-advice-grid">
+          <Cause finding={finding} projectId={projectId} />
+          {reviewable && <section className="finding-advice">
+            <h3>Предложение по унификации</h3>
+            {proposal
+              ? <p className="review-text">{proposal}</p>
+              : <p className="muted">Готовой формулировки пока нет. Эксперт может указать свою.</p>}
+          </section>}
         </div>
       )}
-      {canReview(finding) && (
+      {reviewable && (
         <FindingReviewForm projectId={projectId} comparisonId={comparisonId} finding={finding}
           onSaved={(review) => onSaved(finding.id, review)} onReload={onReload} />
       )}
@@ -181,7 +217,7 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
 
   return (
     <>
-      <section className="card" aria-labelledby="findings-title">
+      <section className="card findings-index" aria-labelledby="findings-title">
         <div className="section-heading">
           <h2 id="findings-title">Результаты анализа</h2>
           {!!findings.length && <span className="count-pill">Находок · {findings.length}</span>}
@@ -209,7 +245,7 @@ function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
                 <button type="button" className="finding-choice" key={finding.id}
                   aria-pressed={finding.id === selected?.id} onClick={() => setPickedId(finding.id)}>
                   <span className="status" data-status={finding.outcome}>{findingOutcomeLabel(finding)}</span>
-                  <strong>{kindLabels[finding.kind]}</strong>
+                  <strong>{findingTitle(finding)}</strong>
                   <small>{finding.evidence.map(({ document }) => document.name).join(" · ")}</small>
                 </button>
               ))}
@@ -331,43 +367,66 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
 
   return (
     <>
-      {view === "analysis" && (
-        <section className="card" aria-labelledby="comparison-title">
-          <div className="section-heading">
-            <h2 id="comparison-title">Новое сравнение</h2>
-            {runs.length > 0 ? (
-              <button type="button" className="button secondary" aria-expanded={showComposer}
-                aria-controls="comparison-form" disabled={submitting}
-                onClick={() => setComposerOpen((open) => !open)}>
-                {showComposer ? "Свернуть" : <><Icon name="plus" /> Выбрать документы</>}
-              </button>
-            ) : <span className="count-pill">Выбрано · {selected.length}</span>}
-          </div>
-          <form id="comparison-form" className="comparison-form" onSubmit={submit} hidden={!showComposer}>
-            <fieldset>
-              <legend>Выберите минимум два готовых документа</legend>
-              <div className="document-choice-grid">
-                {ready.map((document) => (
-                  <label key={document.id} className="comparison-option">
-                    <input type="checkbox" checked={picked.includes(document.id)} onChange={(event) => {
-                      const checked = event.target.checked;
-                      setPicked((ids) => checked ? [...ids, document.id] : ids.filter((id) => id !== document.id));
-                    }} />
-                    <span>{document.title || document.original_filename}</span>
-                    <small>{document.file_format.toUpperCase()}</small>
-                  </label>
+      <div className={view === "analysis" ? "analysis-controls" : undefined}>
+        {runs.length > 0 && (
+          <section className="card history" aria-labelledby="history-title">
+            <div className="section-heading">
+              <h2 id="history-title">История сравнений</h2>
+              {active && <span className="status" data-status={active.status}>{active.status === "succeeded" && view === "analysis" ? "Сравнение завершено" : jobLabels[active.status]}</span>}
+            </div>
+            <label className="field">
+              <span>Запуск</span>
+              <select id="active-comparison" value={activeId ?? ""} onChange={(event) => setActiveId(event.target.value)}>
+                {runs.map((run) => (
+                  <option key={run.id} value={run.id}>
+                    {dateFormat.format(new Date(run.created_at))} · {run.documents.map(({ name }) => name).join(" + ")} · {jobLabels[run.status]}
+                  </option>
                 ))}
-              </div>
-              {ready.length < 2 && <p className="muted">Для запуска нужны два готовых файла. <a href="#documents">К документам</a></p>}
-            </fieldset>
-            <button type="submit" className="button" disabled={selected.length < 2 || submitting}>
-              <Icon name="analysis" /> {submitting ? "Запускаем…" : "Запустить сравнение"}
-            </button>
-          </form>
-          {submitError && <p className="error" role="alert">{submitError}</p>}
-        </section>
-      )}
+              </select>
+            </label>
+            {activeId && !active && !error && <p role="status">Загружаем сравнение…</p>}
+            {active && pending(active.status) && <p role="status">{jobLabels[active.status]}…</p>}
+            {active?.status === "failed" && <p className="error" role="alert">{active.error || "Не удалось завершить сравнение."}</p>}
+          </section>
+        )}
+        {view === "analysis" && (
+          <section className="card comparison-composer" aria-labelledby="comparison-title">
+            <div className="section-heading">
+              <h2 id="comparison-title">Новое сравнение</h2>
+              {runs.length > 0 ? (
+                <button type="button" className="button secondary" aria-expanded={showComposer}
+                  aria-controls="comparison-form" disabled={submitting}
+                  onClick={() => setComposerOpen((open) => !open)}>
+                  {showComposer ? "Свернуть" : <><Icon name="plus" /> Выбрать документы</>}
+                </button>
+              ) : <span className="count-pill">Выбрано · {selected.length}</span>}
+            </div>
+            <form id="comparison-form" className="comparison-form" onSubmit={submit} hidden={!showComposer}>
+              <fieldset>
+                <legend>Выберите минимум два готовых документа</legend>
+                <div className="document-choice-grid">
+                  {ready.map((document) => (
+                    <label key={document.id} className="comparison-option">
+                      <input type="checkbox" checked={picked.includes(document.id)} onChange={(event) => {
+                        const checked = event.target.checked;
+                        setPicked((ids) => checked ? [...ids, document.id] : ids.filter((id) => id !== document.id));
+                      }} />
+                      <span>{document.title || document.original_filename}</span>
+                      <small>{document.file_format.toUpperCase()}</small>
+                    </label>
+                  ))}
+                </div>
+                {ready.length < 2 && <p className="muted">Для запуска нужны два готовых файла. <a href="#documents">К документам</a></p>}
+              </fieldset>
+              <button type="submit" className="button" disabled={selected.length < 2 || submitting}>
+                <Icon name="analysis" /> {submitting ? "Запускаем…" : "Запустить сравнение"}
+              </button>
+            </form>
+            {submitError && <p className="error" role="alert">{submitError}</p>}
+          </section>
+        )}
 
+      </div>
       {loadingRuns && <p className="state-card" role="status">Загружаем историю сравнений…</p>}
       {error && (
         <div className="state-card">
@@ -381,27 +440,6 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
         <div className="state-card"><p>Здесь появятся запуски сравнения.</p>
           <a className="button" href="#analysis">К анализу <Icon name="arrow" /></a>
         </div>
-      )}
-      {runs.length > 0 && (
-        <section className="card history" aria-labelledby="history-title">
-          <div className="section-heading">
-            <h2 id="history-title">История сравнений</h2>
-            {active && <span className="status" data-status={active.status}>{jobLabels[active.status]}</span>}
-          </div>
-          <label className="field">
-            <span>Запуск</span>
-            <select id="active-comparison" value={activeId ?? ""} onChange={(event) => setActiveId(event.target.value)}>
-              {runs.map((run) => (
-                <option key={run.id} value={run.id}>
-                  {dateFormat.format(new Date(run.created_at))} · {run.documents.map(({ name }) => name).join(" + ")} · {jobLabels[run.status]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {activeId && !active && !error && <p role="status">Загружаем сравнение…</p>}
-          {active && pending(active.status) && <p role="status">{jobLabels[active.status]}…</p>}
-          {active?.status === "failed" && <p className="error" role="alert">{active.error || "Не удалось завершить сравнение."}</p>}
-        </section>
       )}
       {active?.status === "succeeded" && (view === "analysis" ? (
         <Findings key={active.id} projectId={projectId} detail={active}
@@ -423,7 +461,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
             { label: "Найдено расхождений", value: active.findings.filter(({ outcome }) => outcome === "conflict").length, icon: "warning" },
             { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length, icon: "analysis" },
           ]} />
-          <ReviewJournal findings={active.findings} describe={(finding) => kindLabels[finding.kind]} />
+          <ReviewJournal findings={active.findings} describe={findingTitle} />
           <section className="card report" aria-labelledby="report-title">
             <div className="section-heading">
               <div>

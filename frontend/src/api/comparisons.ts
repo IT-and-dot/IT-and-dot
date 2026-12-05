@@ -29,6 +29,8 @@ export type ImageEvidence = EvidenceLocation & {
 export type Evidence = ImageEvidence | (EvidenceLocation & {
   quote: string;
   source_text: string;
+  attribute?: string;
+  value_label?: string | null;
 });
 
 export type FindingOutcome = "conflict" | "compatible" | "revision_changed" | "insufficient_data";

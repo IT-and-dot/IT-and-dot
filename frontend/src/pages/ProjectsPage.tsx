@@ -9,7 +9,7 @@ import { DocumentRegistry } from "../features/DocumentRegistry";
 
 const views = {
   documents: { label: "Документы", title: "Документы проекта", icon: "documents" },
-  analysis: { label: "Анализ", title: "Анализ документации", icon: "analysis" },
+  analysis: { label: "Анализ", title: "Анализ документов", icon: "analysis" },
   results: { label: "Результаты", title: "Результаты сравнения", icon: "results" },
 } as const;
 
@@ -96,45 +96,46 @@ export function ProjectsPage() {
 
   return (
     <div className="workspace">
-      <aside className="sidebar">
-        <a className="brand" href="#documents">
-          <img src={logo} alt="Т1" width="540" height="224" />
-          <span>Сборщик правок</span>
-        </a>
-        <div className="project-switch field">
-          <label htmlFor="active-project">Текущий проект</label>
-          <select
-            id="active-project"
-            value={selectedId ?? ""}
-            disabled={!projects?.length}
-            onChange={(event) => choose(event.target.value)}
-          >
-            {!projects?.length && <option value="">Выберите проект</option>}
-            {projects?.map((project) => (
-              <option key={project.id} value={project.id}>{project.name}</option>
+      <header className="workspace-header">
+        <div className="workspace-bar">
+          <a className="brand" href="#documents">
+            <img src={logo} alt="Т1" width="540" height="224" />
+            <span>Сборщик правок</span>
+          </a>
+          <nav className="workspace-nav" aria-label="Разделы проекта">
+            {Object.entries(views).map(([id, tab]) => (
+              <a key={id} href={"#" + id} aria-current={view === id ? "page" : undefined}>
+                <Icon name={tab.icon} /> {tab.label}
+              </a>
             ))}
-          </select>
-          <button type="button" className="button secondary" onClick={showProjectForm} disabled={projects === null}>
-            <Icon name="plus" /> Новый проект
-          </button>
+          </nav>
         </div>
-        <nav className="workspace-nav" aria-label="Разделы проекта">
-          {Object.entries(views).map(([id, tab]) => (
-            <a key={id} href={"#" + id} aria-current={view === id ? "page" : undefined}>
-              <Icon name={tab.icon} /> {tab.label}
-            </a>
-          ))}
-        </nav>
-        <p className="sidebar-footer">МАИ × Т1</p>
-      </aside>
+      </header>
 
       <main>
-        <header className="topline">
-          <span>Рабочее пространство <Icon name="chevron" /> Авиация</span>
+        <header className="page-heading">
+          <div className="heading-art" aria-hidden="true"><span /><span /><span /></div>
+          <div className="heading-copy">
+            {active && <p className="heading-project">{active.name}</p>}
+            <h1>{views[view].title}</h1>
+          </div>
         </header>
-        <div className="page-heading">
-          <h1>{views[view].title}</h1>
-          {active && <p>{active.name}</p>}
+        <div className="project-switch">
+          <label className="field">
+            <span>Текущий проект</span>
+            <select id="active-project" value={selectedId ?? ""} disabled={!projects?.length}
+              onChange={(event) => choose(event.target.value)}>
+              {!projects?.length && <option value="">Выберите проект</option>}
+              {projects?.map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+          </label>
+          {projects?.length ? (
+            <button type="button" className="button secondary" onClick={showProjectForm}>
+              <Icon name="plus" /> Новый проект
+            </button>
+          ) : null}
         </div>
         {projects === null && !loadError && <p className="state-card" role="status">Загружаем проекты…</p>}
         {loadError && (
