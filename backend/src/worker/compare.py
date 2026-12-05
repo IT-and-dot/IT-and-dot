@@ -3,7 +3,7 @@ import logging
 import sys
 
 from ..db import session_factory
-from ..llm.chat import ModelConfigurationError
+from ..llm.chat import ModelConfigurationError, ModelTemporarilyUnavailable
 from ..llm.comparison import MODEL_RULESET_VERSION, ModelComparator
 from ..llm.hypotheses import HypothesisGenerator, Source
 from ..models.comparison import Comparison, Finding, FindingEvidence, FindingOutcome, Severity
@@ -96,6 +96,10 @@ def main() -> int:
     attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]), is_comparison=True)
     try:
         compare(attempt)
+    except ModelTemporarilyUnavailable as error:
+        logger.warning("Model temporarily unavailable for comparison job %s (%s)", attempt.job_id, error)
+        print(error.retry_after)
+        return 5
     except ObsoleteComparison:
         logger.info("Comparison %s uses an obsolete ruleset", attempt.job_id)
         return 4

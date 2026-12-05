@@ -7,7 +7,7 @@ import sys
 from sqlalchemy.orm import Session
 
 from ..db import session_factory
-from ..llm.chat import ModelConfigurationError
+from ..llm.chat import ModelConfigurationError, ModelTemporarilyUnavailable
 from ..llm.claims import ClaimExtractor, ExtractedClaim
 from ..models.claim import Claim
 from ..models.document import Document, DocumentFileFormat
@@ -126,6 +126,10 @@ def main() -> int:
     attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]))
     try:
         prepare(attempt)
+    except ModelTemporarilyUnavailable as error:
+        logger.warning("Model temporarily unavailable for document job %s (%s)", attempt.job_id, error)
+        print(error.retry_after)
+        return 5
     except ModelConfigurationError:
         logger.warning("Document preparation requires a configured model")
         return 3

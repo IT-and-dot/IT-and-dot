@@ -1,15 +1,41 @@
 import json
 import os
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from math import ceil
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel
 
 YANDEX_AI_STUDIO_URL = "https://ai.api.cloud.yandex.net/v1"
+MODEL_RETRY_DELAY = 60
+MAX_MODEL_RETRY_DELAY = 24 * 60 * 60
 
 
 class ModelConfigurationError(ValueError):
     pass
+
+
+class ModelTemporarilyUnavailable(OSError):
+    def __init__(self, status: str, retry_after: int) -> None:
+        super().__init__(status)
+        self.retry_after = retry_after
+
+
+def retry_delay(header: str | None) -> int:
+    if header:
+        try:
+            seconds = int(header)
+        except ValueError:
+            try:
+                date = parsedate_to_datetime(header)
+                seconds = ceil((date - datetime.now(timezone.utc)).total_seconds())
+            except (TypeError, ValueError, OverflowError):
+                return MODEL_RETRY_DELAY
+        return min(MAX_MODEL_RETRY_DELAY, max(1, seconds))
+    return MODEL_RETRY_DELAY
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -62,6 +88,14 @@ class ChatCompletions:
                 },
             }
         request = Request(self.base_url + "/chat/completions", json.dumps(payload).encode(), self.headers)
-        with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
-            reply = json.loads(response.read(256 * 1024 + 1))
+        try:
+            with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
+                reply = json.loads(response.read(256 * 1024 + 1))
+        except HTTPError as error:
+            if error.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            delay = error.headers.get("Retry-After") if error.headers else None
+            raise ModelTemporarilyUnavailable(str(error.code), retry_delay(delay)) from None
+        except (TimeoutError, URLError) as error:
+            raise ModelTemporarilyUnavailable(type(error).__name__, MODEL_RETRY_DELAY) from None
         return reply["choices"][0]["message"]["content"]

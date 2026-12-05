@@ -42,12 +42,12 @@ def running_attempt(session: Session, attempt: Attempt, *, lock: bool = False) -
     return session.scalar(query.with_for_update() if lock else query)
 
 
-def fail_or_retry(job: ProcessingJob, message: str, max_attempts: int) -> None:
+def fail_or_retry(job: ProcessingJob, message: str, max_attempts: int, *, retry_after: int = 0) -> None:
     now = datetime.now(timezone.utc)
     job.last_error = message
     if job.attempt_count < max_attempts:
         job.status = JobStatus.queued
-        job.available_at = now + timedelta(seconds=5 * job.attempt_count)
+        job.available_at = now + timedelta(seconds=max(5 * job.attempt_count, retry_after))
     else:
         job.status = JobStatus.failed
         job.finished_at = now
