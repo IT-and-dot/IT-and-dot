@@ -101,21 +101,34 @@ def report_blocks(
 ) -> Iterator[ReportText | ReportImage]:
     yield ReportText(TITLE, "Title")
     yield ReportText(f"Сравнение № {detail.id}. Дата анализа {detail.analysis_date:%d.%m.%Y}.")
-    yield ReportText(f"Набор правил {detail.ruleset_version}.")
+    yield ReportText(f"Версия анализа {detail.ruleset_version}.")
     yield ReportText("Документы", "Heading 1")
+    analysis = {row.document_id: row for row in detail.document_analysis}
     for number, document in enumerate(detail.documents, start=1):
         yield ReportText(f"{number}. {document.name}")
+        row = analysis.get(document.id)
+        if row is not None:
+            yield ReportText(
+                f"Текстовых фрагментов — {row.text_fragments}, извлечённых требований — "
+                f"{row.extracted_claims}, изображений — {row.images}."
+            )
+    if any(row.text_fragments for row in detail.document_analysis) and not any(
+        hasattr(source, "quote") for finding in detail.findings for source in finding.evidence
+    ):
+        yield ReportText("Недостаточно данных для сравнения текста. Сопоставимых требований нет.")
+    yield ReportText("Выводы относятся только к сопоставленным требованиям и изображениям.")
 
     yield ReportText("Находки", "Heading 1")
     if not detail.findings:
-        yield ReportText("Сопоставимых требований и изображений не найдено.")
+        yield ReportText("Недостаточно данных для вывода. Сопоставимых требований и изображений не найдено.")
     for number, finding in enumerate(detail.findings, start=1):
         attribute = next((source.attribute.strip() for source in finding.evidence
                           if hasattr(source, "attribute") and source.attribute.strip()), "")
         title = attribute[:1].upper() + attribute[1:] if attribute else KINDS[finding.kind]
         yield ReportText(f"{number}. {title}", "Heading 2")
         yield ReportText(f"{OUTCOMES[finding.outcome]}. {finding.explanation}")
-        yield ReportText(f"Правило {finding.rule_code}.")
+        yield ReportText("Вывод языковой модели." if finding.rule_code == "llm_comparison"
+                         else f"Правило {finding.rule_code}.")
         for source in finding.evidence:
             label = source_label(source)
             if hasattr(source, "quote"):

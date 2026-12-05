@@ -65,7 +65,17 @@ export type Finding = {
   reviews: FindingReview[];
 };
 
-export type ComparisonDetail = ComparisonRun & { findings: Finding[] };
+type DocumentAnalysis = {
+  document_id: string;
+  text_fragments: number;
+  extracted_claims: number;
+  images: number;
+};
+
+export type ComparisonDetail = ComparisonRun & {
+  findings: Finding[];
+  document_analysis: DocumentAnalysis[];
+};
 export type ReportFormat = "pdf" | "docx" | "json";
 
 function endpoint(projectId: string): string {

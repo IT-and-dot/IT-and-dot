@@ -23,7 +23,13 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> None:
         )
         if result.returncode == 0:
             return
-        if result.returncode == 2 and not attempt.is_comparison:
+        if result.returncode == 3:
+            message = "Для анализа текста настройте доступ к языковой модели."
+            max_attempts = attempt.number
+        elif result.returncode == 4 and attempt.is_comparison:
+            message = "Этот запуск создан до перехода на языковую модель. Создайте новое сравнение."
+            max_attempts = attempt.number
+        elif result.returncode == 2 and not attempt.is_comparison:
             message = "Не удалось извлечь содержимое документа."
             max_attempts = attempt.number
         else:

@@ -7,6 +7,7 @@ import sys
 from sqlalchemy.orm import Session
 
 from ..db import session_factory
+from ..llm.chat import ModelConfigurationError
 from ..llm.claims import ClaimExtractor, ExtractedClaim
 from ..models.claim import Claim
 from ..models.document import Document, DocumentFileFormat
@@ -31,10 +32,11 @@ PARSE = {
 class PreparedFragment:
     fragment: DocumentFragment
     claims: list[ExtractedClaim]
+    overlap: int
 
 
 def save_fragment(
-    document: Document, ordinal: int, fragment: Fragment, extractor: ClaimExtractor, attempt: Attempt
+    document: Document, ordinal: int, fragment: Fragment, extractor: ClaimExtractor | None, attempt: Attempt
 ) -> PreparedFragment:
     image_key = None
     if fragment.image is not None:
@@ -49,16 +51,37 @@ def save_fragment(
         line_start=fragment.line_start, line_end=fragment.line_end,
         source_text=fragment.text, image_s3_key=image_key, page_region=fragment.region,
     )
-    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text else [])
+    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text and extractor is not None else [], fragment.overlap)
 
 
 def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> None:
     session.add_all(item.fragment for item in prepared)
     session.flush()
-    session.add_all(
-        Claim(fragment_id=item.fragment.id, **claim.model_dump())
-        for item in prepared for claim in item.claims
-    )
+    previous_claims: list[tuple[ExtractedClaim, Claim]] = []
+    for item in prepared:
+        text = item.fragment.source_text or ""
+        shared, new_text = text[:item.overlap], text[item.overlap:]
+        current_claims: list[tuple[ExtractedClaim, Claim]] = []
+        for claim in item.claims:
+            duplicate = None
+            if claim.quote in shared and claim.quote not in new_text:
+                body = claim.model_dump(exclude={"conditions"})
+                duplicate = next(((prior, row) for prior, row in previous_claims
+                                  if prior.model_dump(exclude={"conditions"}) == body
+                                  and (not prior.conditions or not claim.conditions
+                                       or prior.conditions == claim.conditions)), None)
+            if duplicate is not None:
+                prior, row = duplicate
+                if claim.conditions and not prior.conditions:
+                    row.conditions = claim.conditions
+                    row.fragment_id = item.fragment.id
+                    prior = claim
+                current_claims.append((prior, row))
+                continue
+            row = Claim(fragment_id=item.fragment.id, **claim.model_dump())
+            session.add(row)
+            current_claims.append((claim, row))
+        previous_claims = current_claims
 
 
 def prepare(attempt: Attempt) -> None:
@@ -78,11 +101,12 @@ def prepare(attempt: Attempt) -> None:
     finally:
         original.body.close()
 
-    extractor = ClaimExtractor()
-    fragments = [
-        save_fragment(document, ordinal, fragment, extractor, attempt)
-        for ordinal, fragment in enumerate(PARSE[document.file_format](data), start=1)
-    ]
+    extractor = None
+    fragments = []
+    for ordinal, fragment in enumerate(PARSE[document.file_format](data), start=1):
+        if fragment.text and extractor is None:
+            extractor = ClaimExtractor()
+        fragments.append(save_fragment(document, ordinal, fragment, extractor, attempt))
     if not fragments:
         raise ParseError("В документе не найдено текста или изображений.")
 
@@ -91,7 +115,7 @@ def prepare(attempt: Attempt) -> None:
         if job is None:
             return
         persist_fragments(session, fragments)
-        job.model_ref = extractor.model_ref
+        job.model_ref = extractor.model_ref if extractor is not None else None
         job.status = JobStatus.succeeded
         job.finished_at = datetime.now(timezone.utc)
         job.last_error = None
@@ -102,6 +126,9 @@ def main() -> int:
     attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]))
     try:
         prepare(attempt)
+    except ModelConfigurationError:
+        logger.warning("Document preparation requires a configured model")
+        return 3
     except (ParseError, UnicodeDecodeError) as error:
         logger.warning("Document preparation rejected job %s (%s)", attempt.job_id, type(error).__name__)
         return 2

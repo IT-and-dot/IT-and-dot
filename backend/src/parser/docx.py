@@ -56,8 +56,8 @@ def docx_fragments(data: bytes) -> Iterator[Fragment]:
                     text = paragraph_text(element)
                     kind = FragmentKind.text
                     section = section_label(text) or section
-                for part, _, _ in chunks(text):
-                    yield Fragment(kind, text=part, section=section)
+                for part, _, _, overlap in chunks(text, sentence_context=kind == FragmentKind.text):
+                    yield Fragment(kind, text=part, section=section, overlap=overlap)
                 for image_node in element.iter(A + "blip"):
                     target = images.get(image_node.get(R + "embed"))
                     if target and target in archive.namelist():

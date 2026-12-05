@@ -3,16 +3,21 @@ import logging
 import sys
 
 from ..db import session_factory
+from ..llm.chat import ModelConfigurationError
+from ..llm.comparison import MODEL_RULESET_VERSION, ModelComparator
 from ..llm.hypotheses import HypothesisGenerator, Source
 from ..models.comparison import Comparison, Finding, FindingEvidence, FindingOutcome, Severity
 from ..models.fragment import DocumentFragment
 from ..models.processing_job import JobStatus
 from ..repositories.comparisons import comparison_claims, comparison_images
 from ..repositories.processing_jobs import Attempt, running_attempt
-from ..services.comparison_rules import RULESET_VERSION, VISUAL_RULESET_VERSION, compare_claims
 from ..services.visual_comparison import visual_pairs
 
 logger = logging.getLogger(__name__)
+
+
+class ObsoleteComparison(ValueError):
+    pass
 
 
 def compare(attempt: Attempt) -> None:
@@ -21,8 +26,10 @@ def compare(attempt: Attempt) -> None:
         if job is None:
             return
         comparison = session.get(Comparison, job.comparison_id)
-        if comparison is None or comparison.ruleset_version not in (RULESET_VERSION, VISUAL_RULESET_VERSION):
-            raise ValueError("Comparison or its ruleset is unavailable")
+        if comparison is None:
+            raise ValueError("Comparison is unavailable")
+        if comparison.ruleset_version != MODEL_RULESET_VERSION:
+            raise ObsoleteComparison()
 
         claims = comparison_claims(session, comparison)
         claim_by_id = {claim.id: claim for claim, _ in claims}
@@ -36,7 +43,9 @@ def compare(attempt: Attempt) -> None:
                 contexts[claim.fragment_id] = (fragment.source_text or "") if fragment else ""
             return Source(claim.quote, contexts[claim.fragment_id] or claim.quote)
 
-        for result in compare_claims(claims, comparison.analysis_date):
+        comparator = ModelComparator() if len({document.id for _, document in claims}) >= 2 else None
+        results = comparator.compare(claims, comparison.analysis_date) if comparator else ()
+        for result in results:
             hypothesis = None
             if result.outcome == FindingOutcome.conflict and hypotheses.available:
                 hypothesis = hypotheses.generate(result.explanation, (source(result.left_id), source(result.right_id)))
@@ -45,7 +54,7 @@ def compare(attempt: Attempt) -> None:
                 kind=result.kind,
                 outcome=result.outcome,
                 severity=Severity.medium if result.outcome == FindingOutcome.conflict else None,
-                rule_code=result.code,
+                rule_code="llm_comparison",
                 explanation=result.explanation,
                 cause_hypothesis=hypothesis,
                 requires_expert=result.outcome in (FindingOutcome.conflict, FindingOutcome.insufficient_data),
@@ -56,29 +65,28 @@ def compare(attempt: Attempt) -> None:
                 FindingEvidence(finding_id=finding.id, position=1, claim_id=result.left_id),
                 FindingEvidence(finding_id=finding.id, position=2, claim_id=result.right_id),
             ))
-        if comparison.ruleset_version == VISUAL_RULESET_VERSION:
-            for pair in visual_pairs(comparison_images(session, comparison)):
-                outcome = pair.match.outcome
-                finding = Finding(
-                    comparison_id=comparison.id, kind=pair.left.image.kind, outcome=outcome,
-                    severity=Severity.medium if outcome == FindingOutcome.conflict else None,
-                    rule_code=pair.match.code, explanation=pair.match.explanation,
-                    requires_expert=outcome != FindingOutcome.compatible,
-                )
-                session.add(finding)
-                session.flush()
-                session.add_all((
-                    FindingEvidence(
-                        finding_id=finding.id, position=1, direct_fragment_id=pair.left.fragment_id,
-                        highlight_regions=[list(region) for region in pair.match.left_regions] or None,
-                    ),
-                    FindingEvidence(
-                        finding_id=finding.id, position=2, direct_fragment_id=pair.right.fragment_id,
-                        highlight_regions=[list(region) for region in pair.match.right_regions] or None,
-                    ),
-                ))
+        for pair in visual_pairs(comparison_images(session, comparison)):
+            outcome = pair.match.outcome
+            finding = Finding(
+                comparison_id=comparison.id, kind=pair.left.image.kind, outcome=outcome,
+                severity=Severity.medium if outcome == FindingOutcome.conflict else None,
+                rule_code=pair.match.code, explanation=pair.match.explanation,
+                requires_expert=outcome != FindingOutcome.compatible,
+            )
+            session.add(finding)
+            session.flush()
+            session.add_all((
+                FindingEvidence(
+                    finding_id=finding.id, position=1, direct_fragment_id=pair.left.fragment_id,
+                    highlight_regions=[list(region) for region in pair.match.left_regions] or None,
+                ),
+                FindingEvidence(
+                    finding_id=finding.id, position=2, direct_fragment_id=pair.right.fragment_id,
+                    highlight_regions=[list(region) for region in pair.match.right_regions] or None,
+                ),
+            ))
         job.status = JobStatus.succeeded
-        job.model_ref = hypotheses.model_used
+        job.model_ref = comparator.model_ref if comparator is not None else hypotheses.model_used
         job.finished_at = datetime.now(timezone.utc)
         job.last_error = None
 
@@ -88,6 +96,12 @@ def main() -> int:
     attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]), is_comparison=True)
     try:
         compare(attempt)
+    except ObsoleteComparison:
+        logger.info("Comparison %s uses an obsolete ruleset", attempt.job_id)
+        return 4
+    except ModelConfigurationError:
+        logger.warning("Text comparison requires a configured model")
+        return 3
     except Exception as error:
         logger.error("Comparison failed for job %s (%s)", attempt.job_id, type(error).__name__)
         return 1
