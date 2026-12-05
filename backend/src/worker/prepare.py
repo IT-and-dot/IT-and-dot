@@ -16,13 +16,14 @@ from ..models.processing_job import JobStatus
 from ..parser.docx import docx_fragments
 from ..parser.fragments import Fragment, ParseError
 from ..parser.pdf import pdf_fragments
-from ..parser.text import txt_fragments
+from ..parser.text import markdown_fragments, txt_fragments
 from ..repositories.processing_jobs import Attempt, running_attempt
 from ..storage.s3 import storage
 
 logger = logging.getLogger(__name__)
 PARSE = {
     DocumentFileFormat.txt: txt_fragments,
+    DocumentFileFormat.md: markdown_fragments,
     DocumentFileFormat.pdf: pdf_fragments,
     DocumentFileFormat.docx: docx_fragments,
 }

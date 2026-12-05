@@ -4,11 +4,24 @@ from unittest.mock import Mock, patch
 from src.llm.claims import ExtractedClaim
 from src.models.fragment import DocumentFragment, FragmentKind
 from src.parser.fragments import chunks
-from src.parser.text import txt_fragments
+from src.parser.text import markdown_fragments, txt_fragments
 from src.worker.prepare import PreparedFragment, persist_fragments
 
 
 class TextFragmentsTest(TestCase):
+    def test_markdown_keeps_heading_and_requirement_with_original_lines(self):
+        text = "# Регламент\n\n## 2.1. Интервал\n\nПроверка — **12 месяцев**.\n\n## 3.1. Журнал\n\nХранить **90 дней**.\n"
+        title, interval, journal = markdown_fragments(text.encode())
+        self.assertEqual(interval.text, "## 2.1. Интервал\n\nПроверка — **12 месяцев**.")
+        self.assertEqual((interval.section, interval.line_start, interval.line_end), ("2.1", 3, 5))
+        self.assertEqual(journal.line_start, 7)
+        self.assertTrue(all(fragment.text in text for fragment in (title, interval, journal)))
+
+    def test_markdown_keeps_code_fence_inside_section(self):
+        text = "## Условия\n\n```text\n# Пример\n```\n\nТребование.\n"
+        [fragment] = markdown_fragments(text.encode())
+        self.assertEqual(fragment.text, text.strip())
+
     def test_adjacent_sentences_share_context_and_keep_line_numbers(self):
         first = "В предыдущем разделе описана подготовка оборудования."
         requirement = "Фильтр заменяют каждые 12 месяцев."

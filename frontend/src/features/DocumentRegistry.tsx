@@ -129,8 +129,8 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
                 <div className="upload-icon"><Icon name="upload" /></div>
                 <div className="upload-copy">
                   <h2 id="upload-title">Загрузить документы</h2>
-                  <p id="upload-formats">Перетащите PDF, DOCX или TXT сюда. До 26 МБ на файл.</p>
-                  <input ref={inputRef} id="project-files" type="file" accept=".pdf,.docx,.txt" multiple hidden
+                  <p id="upload-formats">Перетащите PDF, DOCX, TXT или MD сюда. До 25 МиБ на файл.</p>
+                  <input ref={inputRef} id="project-files" type="file" accept=".pdf,.docx,.txt,.md" multiple hidden
                     disabled={uploading} aria-label="Файлы для загрузки" aria-describedby="upload-formats"
                     onChange={(event) => queueFiles(Array.from(event.target.files ?? []))} />
                 </div>

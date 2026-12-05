@@ -23,6 +23,7 @@ class DocumentFileFormat(StrEnum):
     pdf = "pdf"
     docx = "docx"
     txt = "txt"
+    md = "md"
 
 
 class DocumentKind(StrEnum):

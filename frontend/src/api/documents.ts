@@ -4,7 +4,7 @@ export type ProjectDocument = {
   id: string;
   title: string | null;
   original_filename: string;
-  file_format: "pdf" | "docx" | "txt";
+  file_format: "pdf" | "docx" | "txt" | "md";
   uploaded_at: string;
   status: JobStatus | null;
   preparation_error: string | null;

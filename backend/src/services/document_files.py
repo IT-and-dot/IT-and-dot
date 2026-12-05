@@ -12,6 +12,7 @@ CONTENT_TYPES = {
     DocumentFileFormat.pdf: "application/pdf",
     DocumentFileFormat.docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     DocumentFileFormat.txt: "text/plain",
+    DocumentFileFormat.md: "text/markdown",
 }
 NON_TEXT = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]")
 
@@ -37,7 +38,7 @@ def inspect_file(filename: str | None, stream: BinaryIO) -> DocumentFile:
     try:
         file_format = DocumentFileFormat(extension)
     except ValueError:
-        raise InvalidDocument("Поддерживаются только файлы PDF, DOCX и TXT.") from None
+        raise InvalidDocument("Поддерживаются только файлы PDF, DOCX, TXT и MD.") from None
 
     size = stream.seek(0, 2)
     stream.seek(0)
@@ -97,4 +98,5 @@ VALIDATORS = {
     DocumentFileFormat.pdf: is_pdf,
     DocumentFileFormat.docx: is_docx,
     DocumentFileFormat.txt: is_text,
+    DocumentFileFormat.md: is_text,
 }
