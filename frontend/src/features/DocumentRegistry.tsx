@@ -104,9 +104,9 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
       {view === "documents" && (
         <>
           {documents && <Metrics items={[
-            { label: "Документов", value: documents.length, icon: "documents", accent: true },
-            { label: "Готово к анализу", value: ready, icon: "check" },
-            { label: "В обработке", value: preparing, icon: "clock" },
+            { label: "Документов", value: documents.length },
+            { label: "Готово к анализу", value: ready },
+            { label: "В обработке", value: preparing },
           ]} />}
           <section className="card upload-card" aria-labelledby="upload-title" data-dragging={dragging || undefined}
             onDragOver={(event) => {
@@ -134,7 +134,7 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
                     disabled={uploading} aria-label="Файлы для загрузки" aria-describedby="upload-formats"
                     onChange={(event) => queueFiles(Array.from(event.target.files ?? []))} />
                 </div>
-                <button type="button" className="button secondary" onClick={() => inputRef.current?.click()} disabled={uploading}>
+                <button type="button" className="button" onClick={() => inputRef.current?.click()} disabled={uploading}>
                   Выбрать файлы
                 </button>
               </div>
@@ -233,7 +233,7 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
       {loadError && (
         <div className="state-card">
           <p className="error" role="alert">Не удалось обновить библиотеку.</p>
-          <button type="button" className="button secondary" onClick={() => setRevision((value) => value + 1)}>
+          <button type="button" className="button" onClick={() => setRevision((value) => value + 1)}>
             Загрузить библиотеку снова
           </button>
         </div>

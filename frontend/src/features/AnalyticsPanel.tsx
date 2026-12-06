@@ -265,17 +265,14 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
           </fieldset>
           <label className="field">
             <span>Гранулярность</span>
-            <span className="select-field">
-              <Icon name="chart" />
-              <select value={granularity} onChange={(event) => setGranularity(event.target.value as AnalyticsGranularity)}>
-                {Object.entries(granularities).map(([id, option]) => (
-                  <option key={id} value={id}>{option.label}</option>
-                ))}
-              </select>
-            </span>
+            <select value={granularity} onChange={(event) => setGranularity(event.target.value as AnalyticsGranularity)}>
+              {Object.entries(granularities).map(([id, option]) => (
+                <option key={id} value={id}>{option.label}</option>
+              ))}
+            </select>
           </label>
         </div>
-        <button type="submit" className="button secondary" disabled={Boolean(periodError)}>
+        <button type="submit" className="button" disabled={Boolean(periodError)}>
           {changed ? "Применить" : "Обновить"}
         </button>
         {periodError && <p className="error analytics-period-error" role="alert">{periodError}</p>}

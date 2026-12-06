@@ -73,7 +73,7 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
             {latest ? decisionLabels[latest.decision] : "Ожидает решения"}
           </span>
         </div>
-        <button type="button" className={open ? "button secondary" : "button"} disabled={saving}
+        <button type="button" className="button" disabled={saving}
           aria-expanded={open} aria-controls={titleId + "-form"} onClick={() => setOpen(!open)}>
           {open ? "Свернуть" : latest ? "Новое решение" : "Принять решение"}
         </button>
@@ -108,7 +108,7 @@ export function FindingReviewForm({ projectId, comparisonId, finding, onSaved, o
               {quotes.length > 0 && (
                 <div className="review-actions">
                   {quotes.map(({ position, quote }) => (
-                    <button className="button secondary" type="button" key={position} onClick={() => setText(quote)}>
+                    <button className="button" type="button" key={position} onClick={() => setText(quote)}>
                       Вставить цитату {position}
                     </button>
                   ))}

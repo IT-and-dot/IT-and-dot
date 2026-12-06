@@ -9,10 +9,10 @@ import { AnalyticsPanel } from "../features/AnalyticsPanel";
 import { DocumentRegistry } from "../features/DocumentRegistry";
 
 const views = {
-  documents: { label: "Документы", title: "Документы проекта", icon: "documents" },
-  analysis: { label: "Анализ", title: "Анализ документов", icon: "analysis" },
-  results: { label: "Результаты", title: "Результаты сравнения", icon: "results" },
-  analytics: { label: "Статистика", title: "Статистика проекта", icon: "chart" },
+  documents: { label: "Документы", title: "Документы проекта" },
+  analysis: { label: "Анализ", title: "Анализ документов" },
+  results: { label: "Результаты", title: "Результаты сравнения" },
+  analytics: { label: "Статистика", title: "Статистика проекта" },
 } as const;
 
 type PageView = keyof typeof views;
@@ -203,12 +203,12 @@ export function ProjectsPage() {
               </span>
             </label>
             {projects?.length ? (
-              <button type="button" className="button secondary" disabled={updatingArchive} onClick={showProjectForm}>
+              <button type="button" className="button" disabled={updatingArchive} onClick={showProjectForm}>
                 <Icon name="plus" /> Новый проект
               </button>
             ) : null}
             {projects !== null && (
-              <button type="button" className="button secondary project-archive-button" disabled={updatingArchive} onClick={showArchive}>
+              <button type="button" className="button" disabled={updatingArchive} onClick={showArchive}>
                 Архив проектов
               </button>
             )}
@@ -216,16 +216,16 @@ export function ProjectsPage() {
           <nav className="workspace-nav" aria-label="Разделы проекта">
             {Object.entries(views).map(([id, tab]) => (
               <a key={id} href={"#" + id} aria-current={view === id ? "page" : undefined}>
-                <Icon name={tab.icon} /> {tab.label}
+                {tab.label}
               </a>
             ))}
           </nav>
         </div>
         {notice && <div className="archive-notice">
           <span role="status">{notice}</span>
-          {undo && <button type="button" className="button secondary" disabled={updatingArchive}
+          {undo && <button type="button" className="button" disabled={updatingArchive}
             onClick={() => void updateArchive(undo.project, false, true)}>Отменить</button>}
-          <button type="button" className="button icon-button secondary" aria-label="Скрыть уведомление"
+          <button type="button" className="button icon-button" aria-label="Скрыть уведомление"
             disabled={updatingArchive} onClick={() => { setNotice(""); setUndo(null); setUndoError(""); }}>
             <Icon name="close" />
           </button>
@@ -235,7 +235,7 @@ export function ProjectsPage() {
         {loadError && (
           <div className="state-card">
             <p className="error" role="alert">Не удалось загрузить проекты.</p>
-            <button type="button" className="button secondary" onClick={() => {
+            <button type="button" className="button" onClick={() => {
               setLoadError(false);
               setLoadAttempt((attempt) => attempt + 1);
             }}>
@@ -260,7 +260,7 @@ export function ProjectsPage() {
         onCancel={(event) => { if (saving) event.preventDefault(); }}>
         <div className="dialog-heading">
           <h2 id="create-title">Новый проект</h2>
-          <button type="button" className="button icon-button secondary" aria-label="Закрыть"
+          <button type="button" className="button icon-button" aria-label="Закрыть"
             disabled={saving} onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </div>
         <form className="project-form" onSubmit={submit}>
@@ -281,7 +281,7 @@ export function ProjectsPage() {
         onClose={() => archiveRequest.current?.abort()}>
         <div className="dialog-heading">
           <h2 id="archive-title">Архив проектов</h2>
-          <button type="button" className="button icon-button secondary" aria-label="Закрыть"
+          <button type="button" className="button icon-button" aria-label="Закрыть"
             disabled={updatingArchive} onClick={() => archiveDialog.current?.close()}><Icon name="close" /></button>
         </div>
         {!!projects?.length && <div className="project-archive-current">
@@ -290,7 +290,7 @@ export function ProjectsPage() {
             <div className="project-archive-actions">
               <button type="button" className="button" disabled={updatingArchive}
                 onClick={() => void updateArchive(archiveTarget, true)}>Подтвердить перенос</button>
-              <button type="button" className="button secondary" disabled={updatingArchive}
+              <button type="button" className="button" disabled={updatingArchive}
                 onClick={() => setConfirmArchive(false)}>Назад</button>
             </div>
           </> : <>
@@ -299,7 +299,7 @@ export function ProjectsPage() {
               onChange={(event) => setArchiveTargetId(event.target.value)}>
               {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
-            <button type="button" className="button secondary" disabled={!archiveTarget || updatingArchive}
+            <button type="button" className="button" disabled={!archiveTarget || updatingArchive}
               onClick={() => { setConfirmArchive(true); setArchiveStatus(""); }}>Переместить в архив</button>
           </>}
         </div>}
@@ -307,13 +307,13 @@ export function ProjectsPage() {
         {archiveStatus && <p role="status">{archiveStatus}</p>}
         {archiveError && <p className="error" role="alert">{archiveError}</p>}
         {archivedProjects === null && (archiveError
-          ? <button type="button" className="button secondary" onClick={() => void loadArchive()}>Загрузить снова</button>
+          ? <button type="button" className="button" onClick={() => void loadArchive()}>Загрузить снова</button>
           : <p role="status">Загружаем архив…</p>)}
         {archivedProjects?.length === 0 && <p className="muted">Здесь появятся проекты, которые вы переместите в архив.</p>}
         {!!archivedProjects?.length && <ul className="project-archive-list" aria-label="Архивные проекты">
           {archivedProjects.map((project) => <li key={project.id}>
             <span>{project.name}</span>
-            <button type="button" className="button secondary" disabled={updatingArchive}
+            <button type="button" className="button" disabled={updatingArchive}
               aria-label={`Восстановить проект «${project.name}»`} onClick={() => void updateArchive(project, false)}>
               Восстановить
             </button>

@@ -42,7 +42,7 @@ export function ReportDownload({ projectId, detail }: { projectId: string; detai
           <p className="muted">Выводы, цитаты, изображения и решения эксперта.</p>
         </div>
         <form className="report-actions" onSubmit={download}>
-          <a className="button secondary" href="#analysis">Открыть находки</a>
+          <a className="button" href="#analysis">Открыть находки</a>
           <select aria-label="Формат отчёта" value={format} disabled={downloading}
             onChange={(event) => {
               setFormat(event.target.value as ReportFormat);

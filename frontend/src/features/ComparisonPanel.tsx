@@ -450,7 +450,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
                 </span>
               </label>
               {view === "analysis" && (
-                <button type="button" className="button secondary" aria-expanded={showComposer}
+                <button type="button" className="button" aria-expanded={showComposer}
                   aria-controls="comparison-form" disabled={submitting}
                   onClick={() => setComposerOpen((open) => !open)}>
                   {showComposer ? "Свернуть" : <><Icon name="plus" /> Новое сравнение</>}
@@ -502,7 +502,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
       {error && (
         <div className="state-card">
           <p className="error" role="alert">{error}</p>
-          <button type="button" className="button secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+          <button type="button" className="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
             Обновить сравнения
           </button>
         </div>
@@ -528,9 +528,9 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
       ) : (
         <>
           <Metrics items={[
-            { label: "Документов в сравнении", value: active.documents.length, icon: "documents", accent: true },
-            { label: "Найдено расхождений", value: active.findings.filter(({ outcome }) => outcome === "conflict").length, icon: "warning" },
-            { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length, icon: "analysis" },
+            { label: "Документов в сравнении", value: active.documents.length },
+            { label: "Найдено расхождений", value: active.findings.filter(({ outcome }) => outcome === "conflict").length },
+            { label: "Ожидают решения", value: active.findings.filter((finding) => canReview(finding) && !finding.reviews.length).length },
           ]} />
           <ComparisonLimitNotice detail={active} />
           <ReviewJournal findings={active.findings} describe={findingTitle} />
