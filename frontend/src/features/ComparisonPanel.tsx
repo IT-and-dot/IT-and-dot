@@ -264,10 +264,15 @@ function ComparisonLimitNotice({ detail }: { detail: ComparisonDetail }) {
     : null;
 }
 
+function resultLinkSelection(projectId: string, key: "run" | "finding") {
+  const params = new URLSearchParams(window.location.search);
+  return window.location.hash === "#results" && params.get("project") === projectId ? params.get(key) : null;
+}
+
 function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
   projectId: string; detail: ComparisonDetail;
 }) {
-  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState(() => resultLinkSelection(projectId, "finding"));
   const [type, setType] = useState("");
   const [outcome, setOutcome] = useState("");
   const findings = detail.findings;
@@ -324,7 +329,7 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
   const ready = documents.filter(({ status }) => status === "succeeded");
   const [picked, setPicked] = useState<string[]>([]);
   const [runs, setRuns] = useState<ComparisonRun[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState(() => resultLinkSelection(projectId, "run"));
   const [detail, setDetail] = useState<ComparisonDetail | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadingRuns, setLoadingRuns] = useState(true);

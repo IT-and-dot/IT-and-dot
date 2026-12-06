@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 import logging
 import sys
 
+from sqlalchemy import select
+
 from ..db import session_factory
 from ..llm.chat import ModelConfigurationError, ModelTemporarilyUnavailable
 from ..llm.comparison import MODEL_RULESET_VERSION, ModelComparator
@@ -34,20 +36,38 @@ def compare(attempt: Attempt) -> None:
         claims = comparison_claims(session, comparison)
         claim_by_id = {claim.id: claim for claim, _ in claims}
         hypotheses = HypothesisGenerator()
-        contexts: dict[int, str] = {}
+        contexts: dict[int, tuple[str, tuple[str, ...]]] = {}
 
         def source(claim_id: int) -> Source:
             claim = claim_by_id[claim_id]
             if claim.fragment_id not in contexts:
                 fragment = session.get(DocumentFragment, claim.fragment_id)
-                contexts[claim.fragment_id] = (fragment.source_text or "") if fragment else ""
-            return Source(claim.quote, contexts[claim.fragment_id] or claim.quote)
+                if fragment is None:
+                    return Source(claim.quote, claim.quote)
+                neighbors = session.execute(
+                    select(DocumentFragment.ordinal, DocumentFragment.source_text).where(
+                        DocumentFragment.document_id == fragment.document_id,
+                        DocumentFragment.ordinal.between(fragment.ordinal - 1, fragment.ordinal + 1),
+                        DocumentFragment.ordinal != fragment.ordinal,
+                        DocumentFragment.source_text.is_not(None),
+                    ).order_by(DocumentFragment.ordinal)
+                )
+                nearby = tuple(
+                    text[-400:] if ordinal < fragment.ordinal else text[:400]
+                    for ordinal, text in neighbors
+                    if text and text not in (fragment.source_text or "")
+                )
+                contexts[claim.fragment_id] = fragment.source_text or "", nearby
+            text, nearby = contexts[claim.fragment_id]
+            offset = text.find(claim.quote)
+            excerpt = text[max(0, offset - 520):offset + len(claim.quote) + 520] if offset >= 0 else claim.quote
+            return Source(claim.quote, excerpt, nearby)
 
         comparator = ModelComparator() if len({document.id for _, document in claims}) >= 2 else None
         results = comparator.compare(claims, comparison.analysis_date) if comparator else ()
         for result in results:
             hypothesis = None
-            if result.outcome == FindingOutcome.conflict and hypotheses.available:
+            if result.outcome in (FindingOutcome.conflict, FindingOutcome.revision_changed) and hypotheses.available:
                 hypothesis = hypotheses.generate(result.explanation, (source(result.left_id), source(result.right_id)))
             finding = Finding(
                 comparison_id=comparison.id,

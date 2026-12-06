@@ -4,7 +4,10 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..models.comparison import Comparison
+from ..models.document import Document
 from ..models.processing_job import MODEL_WAIT_MESSAGE, JobStatus, ProcessingJob
+from ..models.project import Project
 
 
 @dataclass(frozen=True)
@@ -15,11 +18,20 @@ class Attempt:
 
 
 def take_next(session: Session, max_attempts: int) -> Attempt | None:
+    active_document_project = (
+        select(Document.id).join(Project, Project.id == Document.project_id)
+        .where(Document.id == ProcessingJob.document_id, Project.archived_at.is_(None)).exists()
+    )
+    active_comparison_project = (
+        select(Comparison.id).join(Project, Project.id == Comparison.project_id)
+        .where(Comparison.id == ProcessingJob.comparison_id, Project.archived_at.is_(None)).exists()
+    )
     job = session.scalar(
         select(ProcessingJob)
         .where(
             ProcessingJob.status == JobStatus.queued,
             ProcessingJob.available_at <= func.now(),
+            active_document_project | active_comparison_project,
             (ProcessingJob.attempt_count < max_attempts)
             | (ProcessingJob.last_error == MODEL_WAIT_MESSAGE),
         )

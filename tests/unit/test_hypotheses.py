@@ -38,6 +38,22 @@ class GroundedHypotheses(TestCase):
             self.assertIsNone(self.generator.generate("Указаны разные интервалы.", (LEFT, right)))
             complete.assert_not_called()
 
+    def test_nearby_text_can_support_a_hypothesis(self):
+        basis = "Производитель обновил программу обслуживания."
+        source = Source(RIGHT.requirement, RIGHT.requirement, (basis,))
+        response = ('{"result":{"hypothesis":"Интервал мог измениться после обновления программы.",'
+                    '"source":2,"quote":"' + basis + '"}}')
+        with patch("src.llm.chat.ChatCompletions.complete_json", return_value=response):
+            self.assertIn(basis, self.generator.generate("Указаны разные интервалы.", (LEFT, source)))
+
+    def test_invalid_reply_does_not_disable_later_hypotheses(self):
+        response = '{"result": null}'
+        with patch("src.llm.chat.ChatCompletions.complete_json", side_effect=["", response]) as complete:
+            self.assertIsNone(self.generator.generate("Указаны разные интервалы.", (LEFT, RIGHT)))
+            self.assertTrue(self.generator.available)
+            self.assertIsNone(self.generator.generate("Указаны разные интервалы.", (LEFT, RIGHT)))
+            self.assertEqual(complete.call_count, 2)
+
     def test_provider_failure_does_not_prevent_results(self):
         with patch("src.llm.chat.ChatCompletions.complete_json", side_effect=URLError("unavailable")) as complete:
             self.assertIsNone(self.generator.generate("Указаны разные интервалы.", (LEFT, RIGHT)))
