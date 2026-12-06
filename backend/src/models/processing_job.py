@@ -12,6 +12,7 @@ from sqlalchemy import (
     Text,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
@@ -62,3 +63,14 @@ class ProcessingJob(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PreparationCheckpoint(Base):
+    __tablename__ = "preparation_checkpoints"
+
+    job_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("processing_jobs.id", ondelete="CASCADE"), primary_key=True
+    )
+    ordinal: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str]
+    claims: Mapped[list[dict]] = mapped_column(JSONB)

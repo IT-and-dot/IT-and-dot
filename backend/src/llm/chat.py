@@ -23,9 +23,10 @@ class ModelConfigurationError(ValueError):
 
 
 class ModelTemporarilyUnavailable(OSError):
-    def __init__(self, status: str, retry_after: int) -> None:
+    def __init__(self, status: str, retry_after: int, *, pause_queue: bool = False) -> None:
         super().__init__(status)
         self.retry_after = retry_after
+        self.pause_queue = pause_queue
 
 
 def retry_delay(header: str | None) -> int:
@@ -108,7 +109,7 @@ class ChatCompletions:
                 if kind not in {"max_parallel_requests", "max_requests_per_minute", "max_tokens_per_minute"}:
                     kind = "unrecognized" if kind else "unreported"
                 logger.warning("Model API returned HTTP 429 (limit=%s, retry_after=%s seconds)", kind, delay)
-            raise ModelTemporarilyUnavailable(str(error.code), delay) from None
+            raise ModelTemporarilyUnavailable(str(error.code), delay, pause_queue=error.code == 429) from None
         except (TimeoutError, URLError) as error:
             raise ModelTemporarilyUnavailable(type(error).__name__, MODEL_RETRY_DELAY) from None
         return reply["choices"][0]["message"]["content"]

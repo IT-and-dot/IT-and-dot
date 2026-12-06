@@ -24,6 +24,7 @@ class WorkerBackoff(TestCase):
                     with self.assertRaises(ModelTemporarilyUnavailable) as failure:
                         ChatCompletions().complete_json("Extract", "Example")
         self.assertEqual(failure.exception.retry_after, 75)
+        self.assertTrue(failure.exception.pause_queue)
         self.assertIn("limit=max_parallel_requests, retry_after=75 seconds", logs.output[0])
 
     def test_worker_requeues_document_and_pauses_dispatch(self):
@@ -35,6 +36,28 @@ class WorkerBackoff(TestCase):
         self.assertEqual(pause, 75)
         self.assertEqual(job.status, JobStatus.queued)
         self.assertGreaterEqual((job.available_at - started).total_seconds(), 75)
+
+    def test_gateway_timeout_requeues_job_without_pausing_dispatch(self):
+        env = {"LLM_BASE_URL": "http://model.test", "LLM_MODEL": "test"}
+        response = HTTPError("http://model.test", 504, "Gateway timeout", Message(), None)
+        with patch.dict("os.environ", env), patch("src.llm.chat.build_opener") as opener:
+            opener.return_value.open.side_effect = response
+            with self.assertRaises(ModelTemporarilyUnavailable) as failure:
+                ChatCompletions().complete_json("Extract", "Example")
+        self.assertFalse(failure.exception.pause_queue)
+
+        job = ProcessingJob(status=JobStatus.running, attempt_count=1)
+        started = datetime.now(timezone.utc)
+        process = CompletedProcess([], 6, stdout=b"60\n")
+        with (
+            patch("src.worker.main.subprocess.run", return_value=process),
+            patch("src.worker.main.session_factory"),
+            patch("src.worker.main.running_attempt", return_value=job),
+        ):
+            pause = run_attempt(Attempt(1, 1), 300, 3)
+        self.assertEqual(pause, 0)
+        self.assertEqual(job.status, JobStatus.queued)
+        self.assertGreaterEqual((job.available_at - started).total_seconds(), 60)
 
     def test_temporary_outage_past_attempt_limit_remains_queued(self):
         for is_comparison in (False, True):

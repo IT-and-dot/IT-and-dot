@@ -99,7 +99,7 @@ def main() -> int:
     except ModelTemporarilyUnavailable as error:
         logger.warning("Model temporarily unavailable for comparison job %s (%s)", attempt.job_id, error)
         print(error.retry_after)
-        return 5
+        return 5 if error.pause_queue else 6
     except ObsoleteComparison:
         logger.info("Comparison %s uses an obsolete ruleset", attempt.job_id)
         return 4

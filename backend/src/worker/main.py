@@ -23,6 +23,7 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> int:
     module = "src.worker.compare" if attempt.is_comparison else "src.worker.prepare"
     action = "сравнение документов" if attempt.is_comparison else "подготовку документа"
     retry_after = 0
+    pause_queue = False
     try:
         result = subprocess.run(
             [sys.executable, "-m", module, str(attempt.job_id), str(attempt.number)],
@@ -39,7 +40,8 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> int:
         elif result.returncode == 2 and not attempt.is_comparison:
             message = "Не удалось извлечь содержимое документа."
             max_attempts = attempt.number
-        elif result.returncode == 5:
+        elif result.returncode in (5, 6):
+            pause_queue = result.returncode == 5
             delay = result.stdout.strip()
             retry_after = max(1, int(delay)) if delay.isdigit() else MODEL_RETRY_DELAY
         else:
@@ -51,12 +53,12 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> int:
         job = running_attempt(session, attempt, lock=True)
         if job is not None:
             if retry_after:
-                # Persistent failures back off for this job. Other jobs follow the provider delay.
+                # Repeated failures back off for this job.
                 extra_delay = min(300, MODEL_RETRY_DELAY * max(0, attempt.number - max_attempts))
                 postpone_for_model(job, max(retry_after, extra_delay))
             else:
                 fail_or_retry(job, message, max_attempts)
-    return retry_after
+    return retry_after if pause_queue else 0
 
 
 def main() -> None:

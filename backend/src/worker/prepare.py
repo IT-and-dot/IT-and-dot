@@ -1,18 +1,21 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from hashlib import sha256
 from io import BytesIO
+import json
 import logging
 import sys
 
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..db import session_factory
 from ..llm.chat import ModelConfigurationError, ModelTemporarilyUnavailable
-from ..llm.claims import ClaimExtractor, ExtractedClaim
+from ..llm.claims import SYSTEM_PROMPT, ClaimExtractor, ExtractedClaim
 from ..models.claim import Claim
 from ..models.document import Document, DocumentFileFormat
 from ..models.fragment import DocumentFragment
-from ..models.processing_job import JobStatus
+from ..models.processing_job import JobStatus, PreparationCheckpoint
 from ..parser.docx import docx_fragments
 from ..parser.fragments import Fragment, ParseError
 from ..parser.pdf import pdf_fragments
@@ -36,23 +39,28 @@ class PreparedFragment:
     overlap: int
 
 
-def save_fragment(
-    document: Document, ordinal: int, fragment: Fragment, extractor: ClaimExtractor | None, attempt: Attempt
+def fragment_fingerprint(fragment: Fragment, extractor: ClaimExtractor | None) -> str:
+    model = (extractor.chat.base_url, extractor.model_ref, SYSTEM_PROMPT) if extractor and fragment.text else None
+    image_digest = sha256(fragment.image).hexdigest() if fragment.image is not None else None
+    return sha256(json.dumps([model, fragment.text, image_digest]).encode()).hexdigest()
+
+
+def image_key(document: Document, ordinal: int, fingerprint: str, fragment: Fragment) -> str | None:
+    if fragment.image is None:
+        return None
+    return f"projects/{document.project_id}/fragments/{document.id}/prepared/{ordinal}-{fingerprint}.png"
+
+
+def build_fragment(
+    document: Document, ordinal: int, fragment: Fragment, key: str | None, claims: list[ExtractedClaim]
 ) -> PreparedFragment:
-    image_key = None
-    if fragment.image is not None:
-        image_key = (
-            f"projects/{document.project_id}/fragments/{document.id}/"
-            f"{attempt.number}/{ordinal}.png"
-        )
-        storage().put(image_key, BytesIO(fragment.image), len(fragment.image), "image/png")
     row = DocumentFragment(
         document_id=document.id, ordinal=ordinal, kind=fragment.kind,
         section_label=fragment.section, page_number=fragment.page,
         line_start=fragment.line_start, line_end=fragment.line_end,
-        source_text=fragment.text, image_s3_key=image_key, page_region=fragment.region,
+        source_text=fragment.text, image_s3_key=key, page_region=fragment.region,
     )
-    return PreparedFragment(row, extractor.extract(fragment.text) if fragment.text and extractor is not None else [], fragment.overlap)
+    return PreparedFragment(row, claims, fragment.overlap)
 
 
 def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> None:
@@ -95,6 +103,12 @@ def prepare(attempt: Attempt) -> None:
         if document is None:
             raise ParseError("Исходный документ отсутствует.")
         session.expunge(document)
+        checkpoints = {
+            row.ordinal: (row.fingerprint, row.claims)
+            for row in session.scalars(
+                select(PreparationCheckpoint).where(PreparationCheckpoint.job_id == job.id)
+            )
+        }
 
     original = storage().get(document.s3_object_key)
     try:
@@ -107,7 +121,27 @@ def prepare(attempt: Attempt) -> None:
     for ordinal, fragment in enumerate(PARSE[document.file_format](data), start=1):
         if fragment.text and extractor is None:
             extractor = ClaimExtractor()
-        fragments.append(save_fragment(document, ordinal, fragment, extractor, attempt))
+        fingerprint = fragment_fingerprint(fragment, extractor)
+        key = image_key(document, ordinal, fingerprint, fragment)
+        checkpoint = checkpoints.get(ordinal)
+        if checkpoint is not None and checkpoint[0] == fingerprint:
+            claims = [ExtractedClaim.model_validate(claim) for claim in checkpoint[1]]
+        else:
+            try:
+                claims = extractor.extract(fragment.text) if fragment.text and extractor is not None else []
+            except ModelTemporarilyUnavailable:
+                logger.warning("Model failed for document job %s, fragment %s", attempt.job_id, ordinal)
+                raise
+            if key is not None and fragment.image is not None:
+                storage().put(key, BytesIO(fragment.image), len(fragment.image), "image/png")
+            with factory.begin() as session:
+                if running_attempt(session, attempt, lock=True) is None:
+                    return
+                session.merge(PreparationCheckpoint(
+                    job_id=attempt.job_id, ordinal=ordinal, fingerprint=fingerprint,
+                    claims=[claim.model_dump(mode="json") for claim in claims],
+                ))
+        fragments.append(build_fragment(document, ordinal, fragment, key, claims))
     if not fragments:
         raise ParseError("В документе не найдено текста или изображений.")
 
@@ -116,6 +150,7 @@ def prepare(attempt: Attempt) -> None:
         if job is None:
             return
         persist_fragments(session, fragments)
+        session.execute(delete(PreparationCheckpoint).where(PreparationCheckpoint.job_id == attempt.job_id))
         job.model_ref = extractor.model_ref if extractor is not None else None
         job.status = JobStatus.succeeded
         job.finished_at = datetime.now(timezone.utc)
@@ -130,7 +165,7 @@ def main() -> int:
     except ModelTemporarilyUnavailable as error:
         logger.warning("Model temporarily unavailable for document job %s (%s)", attempt.job_id, error)
         print(error.retry_after)
-        return 5
+        return 5 if error.pause_queue else 6
     except ModelConfigurationError:
         logger.warning("Document preparation requires a configured model")
         return 3
