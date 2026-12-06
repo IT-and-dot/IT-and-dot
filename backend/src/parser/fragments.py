@@ -35,7 +35,10 @@ def section_label(line: str) -> str | None:
     return match.group(1).rstrip(".)") if match else None
 
 
-def chunks(text: str, *, sentence_context: bool = True) -> Iterator[tuple[str, int, int, int]]:
+def chunks(
+    text: str, *, sentence_context: bool = True, max_chars: int = CHUNK_SIZE,
+    fallback_overlap: int = FALLBACK_OVERLAP,
+) -> Iterator[tuple[str, int, int, int]]:
     """Return exact substrings, one-based line ranges, and shared prefix lengths."""
     ends = [0]
     if sentence_context:
@@ -50,7 +53,7 @@ def chunks(text: str, *, sentence_context: bool = True) -> Iterator[tuple[str, i
     line_number = 1
     previous_end = 0
     while cursor < len(text):
-        limit = min(cursor + CHUNK_SIZE, len(text))
+        limit = min(cursor + max_chars, len(text))
         boundary_index = bisect_right(ends, limit) - 1
         sentence_end = ends[boundary_index]
         next_cursor = end = limit
@@ -58,16 +61,16 @@ def chunks(text: str, *, sentence_context: bool = True) -> Iterator[tuple[str, i
             next_cursor = end = sentence_end
             last_sentence_start = ends[boundary_index - 1]
             first_word = FIRST_WORD.search(text, last_sentence_start, end)
-            if first_word and first_word.start() > cursor and ends[boundary_index + 1] - first_word.start() <= CHUNK_SIZE:
+            if first_word and first_word.start() > cursor and ends[boundary_index + 1] - first_word.start() <= max_chars:
                 next_cursor = first_word.start()
         elif limit < len(text):
-            recent = cursor + CHUNK_SIZE // 2
+            recent = cursor + max_chars // 2
             boundary = max(text.rfind("\n", recent, end), text.rfind(" ", recent, end))
             if boundary >= recent:
                 end = boundary + 1
             next_cursor = end
             if sentence_context:
-                overlap_start = max(cursor + 1, end - FALLBACK_OVERLAP)
+                overlap_start = max(cursor + 1, end - fallback_overlap)
                 word_boundary = re.search(r"\s+\S", text[overlap_start:end])
                 if word_boundary:
                     next_cursor = overlap_start + word_boundary.end() - 1

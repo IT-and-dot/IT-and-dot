@@ -22,6 +22,10 @@ class ModelConfigurationError(ValueError):
     pass
 
 
+class ModelOutputTruncated(ValueError):
+    pass
+
+
 class ModelTemporarilyUnavailable(OSError):
     def __init__(self, status: str, retry_after: int, *, pause_queue: bool = False) -> None:
         super().__init__(status)
@@ -74,12 +78,17 @@ class ChatCompletions:
     def model_ref(self) -> str | None:
         return self.model or None
 
+    @property
+    def uses_organizer_deepseek(self) -> bool:
+        return self.base_url == ORGANIZER_API_URL and self.model == "deepseek-v4.1-flash"
+
     def complete_json(
         self, system_prompt: str, text: str, *, timeout: float | None = None, schema: type[BaseModel] | None = None,
+        max_tokens: int | None = None, reasoning_effort: str | None = None,
     ) -> str:
         if timeout is None:
             # Successful DeepSeek replies through this gateway can take more than 30 seconds.
-            timeout = 120 if self.base_url == ORGANIZER_API_URL and self.model == "deepseek-v4.1-flash" else 30
+            timeout = 120 if self.uses_organizer_deepseek else 30
         payload = {
             "model": self.model,
             "messages": [
@@ -88,6 +97,10 @@ class ChatCompletions:
             ],
             "response_format": {"type": "json_object"},
         }
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        if reasoning_effort is not None:
+            payload["reasoning_effort"] = reasoning_effort
         if schema is not None and self.base_url == YANDEX_AI_STUDIO_URL:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -112,4 +125,7 @@ class ChatCompletions:
             raise ModelTemporarilyUnavailable(str(error.code), delay, pause_queue=error.code == 429) from None
         except (TimeoutError, URLError) as error:
             raise ModelTemporarilyUnavailable(type(error).__name__, MODEL_RETRY_DELAY) from None
-        return reply["choices"][0]["message"]["content"]
+        choice = reply["choices"][0]
+        if max_tokens is not None and choice.get("finish_reason") == "length":
+            raise ModelOutputTruncated("The model reached the response token limit")
+        return choice["message"]["content"]

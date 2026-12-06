@@ -1,5 +1,5 @@
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from src.llm.claims import ExtractedClaim
 from src.models.fragment import DocumentFragment, FragmentKind
@@ -27,13 +27,9 @@ class TextFragmentsTest(TestCase):
         requirement = "Фильтр заменяют каждые 12 месяцев."
         condition = "Это требование действует только при штатной эксплуатации."
         text = f"{first} {requirement}\n{condition}"
-        with patch("src.parser.fragments.CHUNK_SIZE", 96):
-            left, right = txt_fragments(text.encode())
-        self.assertEqual(left.text, f"{first} {requirement}")
-        self.assertEqual((left.line_start, left.line_end), (1, 1))
-        self.assertEqual(right.text, f"{requirement}\n{condition}")
-        self.assertEqual((right.line_start, right.line_end), (1, 2))
-        self.assertEqual(right.overlap, len(requirement))
+        left, right = chunks(text, max_chars=96)
+        self.assertEqual(left, (f"{first} {requirement}", 1, 1, 0))
+        self.assertEqual(right, (f"{requirement}\n{condition}", 1, 2, len(requirement)))
 
     def test_words_are_preserved_when_one_sentence_exceeds_the_limit(self):
         text = "длинный текст " * 400

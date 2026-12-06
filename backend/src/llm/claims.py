@@ -61,6 +61,12 @@ def source_quote(quote: str, text: str) -> str | None:
     return None
 
 
+CONTEXT_INSTRUCTION = (
+    "\nЕсли указан заголовок раздела, используй его как контекст применимости. "
+    "Извлекай требования и цитаты только из текста под меткой «Фрагмент»."
+)
+
+
 class ClaimExtractor:
     def __init__(self) -> None:
         self.chat = ChatCompletions()
@@ -71,8 +77,17 @@ class ClaimExtractor:
     def model_ref(self) -> str | None:
         return self.chat.model_ref
 
-    def extract(self, text: str) -> list[ExtractedClaim]:
-        batch = ClaimBatch.model_validate_json(self.chat.complete_json(SYSTEM_PROMPT, text, schema=ClaimBatch))
+    def extract(self, text: str, *, heading: str | None = None) -> list[ExtractedClaim]:
+        prompt, message = SYSTEM_PROMPT, text
+        if heading:
+            prompt += CONTEXT_INSTRUCTION
+            message = f"Заголовок раздела: {heading}\n\nФрагмент:\n{text}"
+        tuned = self.chat.uses_organizer_deepseek
+        response = self.chat.complete_json(
+            prompt, message, schema=ClaimBatch, max_tokens=1800 if tuned else None,
+            reasoning_effort="none" if tuned else None,
+        )
+        batch = ClaimBatch.model_validate_json(response)
         claims = []
         for claim in batch.claims:
             quote = source_quote(claim.quote, text)

@@ -7,23 +7,26 @@ import logging
 import sys
 
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from ..db import session_factory
-from ..llm.chat import ModelConfigurationError, ModelTemporarilyUnavailable
+from ..llm.chat import ModelConfigurationError, ModelOutputTruncated, ModelTemporarilyUnavailable
 from ..llm.claims import SYSTEM_PROMPT, ClaimExtractor, ExtractedClaim
 from ..models.claim import Claim
 from ..models.document import Document, DocumentFileFormat
-from ..models.fragment import DocumentFragment
+from ..models.fragment import DocumentFragment, FragmentKind
 from ..models.processing_job import JobStatus, PreparationCheckpoint
 from ..parser.docx import docx_fragments
-from ..parser.fragments import Fragment, ParseError
+from ..parser.fragments import Fragment, ParseError, chunks, section_label
 from ..parser.pdf import pdf_fragments
-from ..parser.text import markdown_fragments, txt_fragments
+from ..parser.text import MARKDOWN_HEADING, markdown_fragments, txt_fragments
 from ..repositories.processing_jobs import Attempt, running_attempt
 from ..storage.s3 import storage
 
 logger = logging.getLogger(__name__)
+SHORT_PART_LIMIT = 650
+RETRY_FULL_FRAGMENT = 0
+FIRST_SHORT_PART = 1
 PARSE = {
     DocumentFileFormat.txt: txt_fragments,
     DocumentFileFormat.md: markdown_fragments,
@@ -63,6 +66,13 @@ def build_fragment(
     return PreparedFragment(row, claims, fragment.overlap)
 
 
+def same_requirement(left: ExtractedClaim, right: ExtractedClaim) -> bool:
+    return (
+        left.model_dump(exclude={"conditions"}) == right.model_dump(exclude={"conditions"})
+        and (not left.conditions or not right.conditions or left.conditions == right.conditions)
+    )
+
+
 def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> None:
     session.add_all(item.fragment for item in prepared)
     session.flush()
@@ -74,11 +84,9 @@ def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> Non
         for claim in item.claims:
             duplicate = None
             if claim.quote in shared and claim.quote not in new_text:
-                body = claim.model_dump(exclude={"conditions"})
-                duplicate = next(((prior, row) for prior, row in previous_claims
-                                  if prior.model_dump(exclude={"conditions"}) == body
-                                  and (not prior.conditions or not claim.conditions
-                                       or prior.conditions == claim.conditions)), None)
+                duplicate = next(
+                    ((prior, row) for prior, row in previous_claims if same_requirement(prior, claim)), None,
+                )
             if duplicate is not None:
                 prior, row = duplicate
                 if claim.conditions and not prior.conditions:
@@ -93,6 +101,75 @@ def persist_fragments(session: Session, prepared: list[PreparedFragment]) -> Non
         previous_claims = current_claims
 
 
+class StaleAttempt(Exception):
+    pass
+
+
+def save_checkpoint(factory: sessionmaker[Session], attempt: Attempt, checkpoint: PreparationCheckpoint) -> None:
+    with factory.begin() as session:
+        if running_attempt(session, attempt, lock=True) is None:
+            raise StaleAttempt
+        session.merge(checkpoint)
+
+
+def extract_claims(
+    factory: sessionmaker[Session], attempt: Attempt, checkpoint: PreparationCheckpoint,
+    extractor: ClaimExtractor, text: str, fragment: Fragment,
+) -> list[ExtractedClaim]:
+    next_part = checkpoint.next_part
+    can_split = extractor.chat.uses_organizer_deepseek and len(text) > SHORT_PART_LIMIT
+    if next_part is None or next_part == RETRY_FULL_FRAGMENT:
+        try:
+            return extractor.extract(text)
+        except ModelOutputTruncated:
+            if not can_split:
+                raise
+            next_part = FIRST_SHORT_PART
+            checkpoint.next_part = next_part
+            save_checkpoint(factory, attempt, checkpoint)
+        except ModelTemporarilyUnavailable as error:
+            if can_split and str(error) == "504":
+                checkpoint.next_part = FIRST_SHORT_PART if next_part == RETRY_FULL_FRAGMENT else RETRY_FULL_FRAGMENT
+                save_checkpoint(factory, attempt, checkpoint)
+            raise
+
+    headings = []
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        content = line.strip()
+        if len(content) <= 160 and (
+            MARKDOWN_HEADING.match(content) or section_label(content) or content.isupper()
+        ):
+            headings.append((line_number, content))
+
+    parts = chunks(
+        text, sentence_context=fragment.kind != FragmentKind.table,
+        max_chars=SHORT_PART_LIMIT, fallback_overlap=80,
+    )
+    logger.info("Using short parts for document job %s, fragment %s", attempt.job_id, checkpoint.ordinal)
+    claims = [ExtractedClaim.model_validate(claim) for claim in checkpoint.claims]
+    for number, (part, first_line, _, overlap) in enumerate(parts, start=FIRST_SHORT_PART):
+        if number < next_part:
+            continue
+        heading = next((title for line, title in reversed(headings) if line <= first_line), fragment.section)
+        shared, new_text = part[:overlap], part[overlap:]
+        for claim in extractor.extract(part, heading=heading):
+            if claim in claims:
+                continue
+            if claim.quote in shared and claim.quote not in new_text:
+                duplicate = next(
+                    (index for index, previous in enumerate(claims) if same_requirement(previous, claim)), None,
+                )
+                if duplicate is not None:
+                    if claim.conditions and not claims[duplicate].conditions:
+                        claims[duplicate] = claim
+                    continue
+            claims.append(claim)
+        checkpoint.claims = [claim.model_dump(mode="json") for claim in claims]
+        checkpoint.next_part = number + 1
+        save_checkpoint(factory, attempt, checkpoint)
+    return claims
+
+
 def prepare(attempt: Attempt) -> None:
     factory = session_factory()
     with factory() as session:
@@ -104,7 +181,7 @@ def prepare(attempt: Attempt) -> None:
             raise ParseError("Исходный документ отсутствует.")
         session.expunge(document)
         checkpoints = {
-            row.ordinal: (row.fingerprint, row.claims)
+            row.ordinal: row
             for row in session.scalars(
                 select(PreparationCheckpoint).where(PreparationCheckpoint.job_id == job.id)
             )
@@ -124,23 +201,26 @@ def prepare(attempt: Attempt) -> None:
         fingerprint = fragment_fingerprint(fragment, extractor)
         key = image_key(document, ordinal, fingerprint, fragment)
         checkpoint = checkpoints.get(ordinal)
-        if checkpoint is not None and checkpoint[0] == fingerprint:
-            claims = [ExtractedClaim.model_validate(claim) for claim in checkpoint[1]]
+        if checkpoint is not None and checkpoint.fingerprint == fingerprint and checkpoint.next_part is None:
+            claims = [ExtractedClaim.model_validate(claim) for claim in checkpoint.claims]
         else:
+            if checkpoint is None or checkpoint.fingerprint != fingerprint:
+                checkpoint = PreparationCheckpoint(
+                    job_id=attempt.job_id, ordinal=ordinal, fingerprint=fingerprint, claims=[],
+                )
             try:
-                claims = extractor.extract(fragment.text) if fragment.text and extractor is not None else []
+                claims = (
+                    extract_claims(factory, attempt, checkpoint, extractor, fragment.text, fragment)
+                    if fragment.text and extractor is not None else []
+                )
             except ModelTemporarilyUnavailable:
                 logger.warning("Model failed for document job %s, fragment %s", attempt.job_id, ordinal)
                 raise
             if key is not None and fragment.image is not None:
                 storage().put(key, BytesIO(fragment.image), len(fragment.image), "image/png")
-            with factory.begin() as session:
-                if running_attempt(session, attempt, lock=True) is None:
-                    return
-                session.merge(PreparationCheckpoint(
-                    job_id=attempt.job_id, ordinal=ordinal, fingerprint=fingerprint,
-                    claims=[claim.model_dump(mode="json") for claim in claims],
-                ))
+            checkpoint.claims = [claim.model_dump(mode="json") for claim in claims]
+            checkpoint.next_part = None
+            save_checkpoint(factory, attempt, checkpoint)
         fragments.append(build_fragment(document, ordinal, fragment, key, claims))
     if not fragments:
         raise ParseError("В документе не найдено текста или изображений.")
@@ -162,6 +242,8 @@ def main() -> int:
     attempt = Attempt(int(sys.argv[1]), int(sys.argv[2]))
     try:
         prepare(attempt)
+    except StaleAttempt:
+        return 0
     except ModelTemporarilyUnavailable as error:
         logger.warning("Model temporarily unavailable for document job %s (%s)", attempt.job_id, error)
         print(error.retry_after)

@@ -74,3 +74,5 @@ class PreparationCheckpoint(Base):
     ordinal: Mapped[int] = mapped_column(primary_key=True)
     fingerprint: Mapped[str]
     claims: Mapped[list[dict]] = mapped_column(JSONB)
+    # Null means complete, zero means retry the full fragment. Short parts are one-based.
+    next_part: Mapped[int | None]
