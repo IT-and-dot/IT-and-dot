@@ -15,13 +15,16 @@ class WorkerBackoff(TestCase):
     def test_rate_limit_preserves_provider_delay(self):
         headers = Message()
         headers["Retry-After"] = "75"
+        headers["rate_limit_type"] = "max_parallel_requests"
         response = HTTPError("http://model.test", 429, "Too many requests", headers, None)
         with patch.dict("os.environ", {"LLM_BASE_URL": "http://model.test", "LLM_MODEL": "test"}):
             with patch("src.llm.chat.build_opener") as opener:
                 opener.return_value.open.side_effect = response
-                with self.assertRaises(ModelTemporarilyUnavailable) as failure:
-                    ChatCompletions().complete_json("Extract", "Example")
+                with self.assertLogs("src.llm.chat", level="WARNING") as logs:
+                    with self.assertRaises(ModelTemporarilyUnavailable) as failure:
+                        ChatCompletions().complete_json("Extract", "Example")
         self.assertEqual(failure.exception.retry_after, 75)
+        self.assertIn("limit=max_parallel_requests, retry_after=75 seconds", logs.output[0])
 
     def test_worker_requeues_document_and_pauses_dispatch(self):
         job = ProcessingJob(status=JobStatus.running, attempt_count=1)

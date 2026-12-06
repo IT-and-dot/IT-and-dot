@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -8,6 +9,8 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 YANDEX_AI_STUDIO_URL = "https://ai.api.cloud.yandex.net/v1"
 MODEL_RETRY_DELAY = 60
@@ -94,8 +97,14 @@ class ChatCompletions:
         except HTTPError as error:
             if error.code not in (408, 429, 500, 502, 503, 504):
                 raise
-            delay = error.headers.get("Retry-After") if error.headers else None
-            raise ModelTemporarilyUnavailable(str(error.code), retry_delay(delay)) from None
+            headers = error.headers
+            delay = retry_delay(headers.get("Retry-After") if headers else None)
+            if error.code == 429:
+                kind = headers.get("rate_limit_type", "").strip().lower() if headers else ""
+                if kind not in {"max_parallel_requests", "max_requests_per_minute", "max_tokens_per_minute"}:
+                    kind = "unrecognized" if kind else "unreported"
+                logger.warning("Model API returned HTTP 429 (limit=%s, retry_after=%s seconds)", kind, delay)
+            raise ModelTemporarilyUnavailable(str(error.code), delay) from None
         except (TimeoutError, URLError) as error:
             raise ModelTemporarilyUnavailable(type(error).__name__, MODEL_RETRY_DELAY) from None
         return reply["choices"][0]["message"]["content"]
