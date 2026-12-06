@@ -9,7 +9,8 @@ from PIL import Image
 
 from ..models.fragment import FragmentKind
 from .fragments import Fragment, ParseError, chunks
-from .images import encode_png, recognize
+from .images import encode_png, recognize_labels, recognize_lines
+from .scan import PixelBox, is_administrative_mark, scan_graphics, scan_text
 
 Bounds = tuple[float, float, float, float]
 
@@ -64,6 +65,35 @@ def crop(page, image: Image.Image, box: Bounds) -> tuple[bytes, list[float]]:
     ))), region
 
 
+def is_page_scan(page, box: Bounds) -> bool:
+    x0, y0, x1, y1 = box
+    return (x1 - x0) >= 0.88 * page.width and (y1 - y0) >= 0.82 * page.height
+
+
+def is_graphic_size(page, box: Bounds) -> bool:
+    x0, y0, x1, y1 = box
+    width, height = (x1 - x0) / page.width, (y1 - y0) / page.height
+    return min(width, height) >= 0.065 and width * height >= 0.02
+
+
+def page_box(page, image: Image.Image, box: PixelBox) -> Bounds:
+    x0, y0, x1, y1 = box
+    left, top = page.bbox[:2]
+    return (left + x0 * page.width / image.width, top + y0 * page.height / image.height,
+            left + x1 * page.width / image.width, top + y1 * page.height / image.height)
+
+
+def label_fragments(labels: str, page_text: str, page_number: int, region: list[float]) -> Iterator[Fragment]:
+    normalized_page = " " + " ".join(page_text.casefold().split()) + " "
+    unique_labels = []
+    for line in labels.splitlines():
+        normalized = " ".join(line.casefold().split())
+        if normalized and f" {normalized} " not in normalized_page:
+            unique_labels.append(line)
+    for part, _, _, overlap in chunks("\n".join(unique_labels)):
+        yield Fragment(FragmentKind.text, text=part, page=page_number, region=region, overlap=overlap)
+
+
 def pdf_fragments(data: bytes) -> Iterator[Fragment]:
     try:
         with pdfplumber.open(BytesIO(data)) as pdf:
@@ -74,17 +104,20 @@ def pdf_fragments(data: bytes) -> Iterator[Fragment]:
                 if regions or not text:
                     width = max(1, round(2200 * page.width / max(page.width, page.height)))
                     with page.to_image(width=width, antialias=True, force_mediabox=True).original as bitmap:
-                        if not text:
-                            scan = encode_png(bitmap)
-                            text = recognize(scan)
-                            if not regions:
-                                yield Fragment(
-                                    FragmentKind.other_image, image=scan, page=page.page_number,
-                                    region=[0, 0, 1, 1],
-                                )
+                        if not text or any(is_page_scan(page, box) for _, box in regions):
+                            lines = recognize_lines(encode_png(bitmap))
+                            text = text or scan_text(lines)
+                            regions = [(FragmentKind.other_image, page_box(page, bitmap, box))
+                                       for box in scan_graphics(bitmap, lines)]
                         for kind, box in regions:
+                            if not is_graphic_size(page, box):
+                                continue
                             image, region = crop(page, bitmap, box)
+                            labels = recognize_labels(image)
+                            if is_administrative_mark(image, labels, region[2], region[3]):
+                                continue
                             yield Fragment(kind, image=image, page=page.page_number, region=region)
+                            yield from label_fragments(labels, text, page.page_number, region)
                 if tables:
                     text = page.filter(
                         lambda obj: obj["object_type"] != "char" or not any(
