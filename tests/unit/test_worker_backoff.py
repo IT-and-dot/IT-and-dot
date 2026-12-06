@@ -57,3 +57,13 @@ class WorkerBackoff(TestCase):
         self.assertEqual(pause, 0)
         self.assertEqual(job.status, JobStatus.failed)
         self.assertIsNotNone(job.finished_at)
+
+    def test_deepseek_defaults_to_longer_wait_but_honors_hypothesis_deadline(self):
+        env = {"LLM_BASE_URL": "https://ai.itmai.ru/v1", "LLM_MODEL": "deepseek-v4.1-flash"}
+        with patch.dict("os.environ", env), patch("src.llm.chat.build_opener") as opener:
+            request = opener.return_value.open
+            request.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"{}"}}]}'
+            client = ChatCompletions()
+            client.complete_json("Extract", "Example")
+            client.complete_json("Explain", "Example", timeout=12)
+        self.assertEqual([call.kwargs["timeout"] for call in request.call_args_list], [65, 12])

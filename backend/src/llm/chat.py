@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
+ORGANIZER_API_URL = "https://ai.itmai.ru/v1"
 YANDEX_AI_STUDIO_URL = "https://ai.api.cloud.yandex.net/v1"
 MODEL_RETRY_DELAY = 60
 MAX_MODEL_RETRY_DELAY = 24 * 60 * 60
@@ -73,8 +74,11 @@ class ChatCompletions:
         return self.model or None
 
     def complete_json(
-        self, system_prompt: str, text: str, *, timeout: float = 30, schema: type[BaseModel] | None = None,
+        self, system_prompt: str, text: str, *, timeout: float | None = None, schema: type[BaseModel] | None = None,
     ) -> str:
+        if timeout is None:
+            # Successful DeepSeek replies through this gateway can take more than 30 seconds.
+            timeout = 65 if self.base_url == ORGANIZER_API_URL and self.model == "deepseek-v4.1-flash" else 30
         payload = {
             "model": self.model,
             "messages": [
