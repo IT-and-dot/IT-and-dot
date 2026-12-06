@@ -266,7 +266,7 @@ function ComparisonLimitNotice({ detail }: { detail: ComparisonDetail }) {
 
 function resultLinkSelection(projectId: string, key: "run" | "finding") {
   const params = new URLSearchParams(window.location.search);
-  return window.location.hash === "#results" && params.get("project") === projectId ? params.get(key) : null;
+  return params.get("project") === projectId ? params.get(key) : null;
 }
 
 function Findings({ projectId, detail, onSaved, onReload }: ReviewHandlers & {
