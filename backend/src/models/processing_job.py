@@ -17,6 +17,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..db import Base
 
 
+MODEL_WAIT_MESSAGE = "Модель временно недоступна или ограничила число запросов."
+
+
 class JobStatus(StrEnum):
     queued = "queued"
     running = "running"

@@ -11,7 +11,7 @@ from starlette.background import BackgroundTask
 
 from ..models.comparison import Comparison, FindingKind, FindingOutcome, FindingReview, ReviewDecision, Severity
 from ..models.document import Document
-from ..models.processing_job import JobStatus, ProcessingJob
+from ..models.processing_job import MODEL_WAIT_MESSAGE, JobStatus, ProcessingJob
 from ..repositories import comparisons as repository
 from ..services import comparisons as service
 from ..services.comparison_reports import MEDIA_TYPES, ReportFormat, build_report
@@ -43,6 +43,7 @@ class ComparisonSummary(BaseModel):
     ruleset_version: str
     status: JobStatus
     error: str | None
+    waiting_for_model: bool = False
     documents: list[ComparedDocument]
 
 
@@ -153,6 +154,7 @@ def summary(
         ruleset_version=comparison.ruleset_version,
         status=job.status,
         error=job.last_error if job.status == JobStatus.failed else None,
+        waiting_for_model=job.status == JobStatus.queued and job.last_error == MODEL_WAIT_MESSAGE,
         documents=documents,
     )
 

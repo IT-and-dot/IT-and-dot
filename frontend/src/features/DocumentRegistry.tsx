@@ -206,8 +206,9 @@ export function DocumentRegistry({ project, view }: { project: Project; view: Wo
                           <td role="cell"><span className="file-format">{document.file_format.toUpperCase()}</span></td>
                           <td role="cell">
                             <span className="status" data-status={document.status ?? "missing"}>
-                              {document.status ? statuses[document.status] : "Нет задания"}
+                              {document.waiting_for_model ? "Ожидает ответа модели" : document.status ? statuses[document.status] : "Нет задания"}
                             </span>
+                            {document.waiting_for_model && <small>Повторим автоматически. Файл уже сохранён.</small>}
                             {document.preparation_error && <small>{document.preparation_error}</small>}
                           </td>
                           <td role="cell"><time dateTime={document.uploaded_at}>{dateFormat.format(new Date(document.uploaded_at))}</time></td>

@@ -32,3 +32,25 @@ class WorkerBackoff(TestCase):
         self.assertEqual(pause, 75)
         self.assertEqual(job.status, JobStatus.queued)
         self.assertGreaterEqual((job.available_at - started).total_seconds(), 75)
+
+    def test_temporary_outage_past_attempt_limit_remains_queued(self):
+        for is_comparison in (False, True):
+            with self.subTest(is_comparison=is_comparison):
+                job = ProcessingJob(status=JobStatus.running, attempt_count=5)
+                started = datetime.now(timezone.utc)
+                with patch("src.worker.main.subprocess.run", return_value=CompletedProcess([], 5, stdout=b"60\n")):
+                    with patch("src.worker.main.session_factory"), patch("src.worker.main.running_attempt", return_value=job):
+                        pause = run_attempt(Attempt(1, 5, is_comparison=is_comparison), 300, 3)
+                self.assertEqual(pause, 60)
+                self.assertEqual(job.status, JobStatus.queued)
+                self.assertIsNone(job.finished_at)
+                self.assertGreaterEqual((job.available_at - started).total_seconds(), 120)
+
+    def test_unreadable_document_is_reported_without_retry(self):
+        job = ProcessingJob(status=JobStatus.running, attempt_count=1)
+        with patch("src.worker.main.subprocess.run", return_value=CompletedProcess([], 2, stdout=b"")):
+            with patch("src.worker.main.session_factory"), patch("src.worker.main.running_attempt", return_value=job):
+                pause = run_attempt(Attempt(1, 1), 300, 3)
+        self.assertEqual(pause, 0)
+        self.assertEqual(job.status, JobStatus.failed)
+        self.assertIsNotNone(job.finished_at)

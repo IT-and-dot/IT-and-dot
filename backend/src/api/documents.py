@@ -13,7 +13,7 @@ from starlette.background import BackgroundTask
 
 from ..db import get_session
 from ..models.document import Document, DocumentFileFormat
-from ..models.processing_job import JobStatus
+from ..models.processing_job import MODEL_WAIT_MESSAGE, JobStatus
 from ..services import documents as service
 from ..services.document_files import CONTENT_TYPES, InvalidDocument
 from ..storage.s3 import StorageError, StoredObject, storage
@@ -32,6 +32,7 @@ class DocumentResponse(BaseModel):
     uploaded_at: datetime
     status: JobStatus | None
     preparation_error: str | None = None
+    waiting_for_model: bool = False
 
     @field_serializer("id")
     def serialize_id(self, value: int) -> str:
@@ -49,6 +50,7 @@ class DocumentResponse(BaseModel):
             uploaded_at=document.uploaded_at,
             status=status,
             preparation_error=error if status == JobStatus.failed else None,
+            waiting_for_model=status == JobStatus.queued and error == MODEL_WAIT_MESSAGE,
         )
 
 

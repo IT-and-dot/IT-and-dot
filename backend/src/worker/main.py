@@ -8,7 +8,9 @@ from sqlalchemy import text
 
 from ..db import session_factory
 from ..llm.chat import MODEL_RETRY_DELAY
-from ..repositories.processing_jobs import Attempt, fail_or_retry, recover, running_attempt, take_next
+from ..repositories.processing_jobs import (
+    Attempt, fail_or_retry, postpone_for_model, recover, running_attempt, take_next,
+)
 
 from ..services.clickhouse import ClickHouse
 from .analytics import publish_analytics
@@ -38,7 +40,6 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> int:
             message = "Не удалось извлечь содержимое документа."
             max_attempts = attempt.number
         elif result.returncode == 5:
-            message = "Модель временно недоступна или ограничила число запросов."
             delay = result.stdout.strip()
             retry_after = max(1, int(delay)) if delay.isdigit() else MODEL_RETRY_DELAY
         else:
@@ -49,7 +50,12 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> int:
     with session_factory().begin() as session:
         job = running_attempt(session, attempt, lock=True)
         if job is not None:
-            fail_or_retry(job, message, max_attempts, retry_after=retry_after)
+            if retry_after:
+                # Persistent failures back off for this job. Other jobs follow the provider delay.
+                extra_delay = min(300, MODEL_RETRY_DELAY * max(0, attempt.number - max_attempts))
+                postpone_for_model(job, max(retry_after, extra_delay))
+            else:
+                fail_or_retry(job, message, max_attempts)
     return retry_after
 
 

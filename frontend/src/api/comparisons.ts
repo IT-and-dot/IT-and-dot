@@ -9,6 +9,7 @@ export type ComparisonRun = {
   ruleset_version: string;
   status: JobStatus;
   error: string | null;
+  waiting_for_model: boolean;
   documents: ComparedDocument[];
 };
 

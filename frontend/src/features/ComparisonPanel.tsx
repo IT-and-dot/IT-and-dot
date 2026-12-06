@@ -453,7 +453,11 @@ export function ComparisonPanel({ projectId, documents, view }: Props) {
               )}
             </div>
             {activeId && !active && !error && <p role="status">Загружаем сравнение…</p>}
-            {active && pending(active.status) && <p role="status">{jobLabels[active.status]}…</p>}
+            {active && pending(active.status) && <p role="status">
+              {selectedRun?.waiting_for_model
+                ? "Ожидаем ответа модели. Повторим сравнение автоматически."
+                : jobLabels[active.status] + "…"}
+            </p>}
             {active?.status === "failed" && <p className="error" role="alert">{active.error || "Не удалось завершить сравнение."}</p>}
           </section>
         )}

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models.processing_job import JobStatus, ProcessingJob
+from ..models.processing_job import MODEL_WAIT_MESSAGE, JobStatus, ProcessingJob
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,8 @@ def take_next(session: Session, max_attempts: int) -> Attempt | None:
         .where(
             ProcessingJob.status == JobStatus.queued,
             ProcessingJob.available_at <= func.now(),
-            ProcessingJob.attempt_count < max_attempts,
+            (ProcessingJob.attempt_count < max_attempts)
+            | (ProcessingJob.last_error == MODEL_WAIT_MESSAGE),
         )
         .order_by(ProcessingJob.available_at, ProcessingJob.id)
         .with_for_update(skip_locked=True)
@@ -53,6 +54,13 @@ def fail_or_retry(job: ProcessingJob, message: str, max_attempts: int, *, retry_
         job.finished_at = now
 
 
+def postpone_for_model(job: ProcessingJob, delay: int) -> None:
+    job.status = JobStatus.queued
+    job.last_error = MODEL_WAIT_MESSAGE
+    job.available_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
+    job.finished_at = None
+
+
 def recover(session: Session, max_attempts: int) -> None:
     jobs = session.scalars(
         select(ProcessingJob).where(
@@ -60,8 +68,12 @@ def recover(session: Session, max_attempts: int) -> None:
             | (
                 (ProcessingJob.status == JobStatus.queued)
                 & (ProcessingJob.attempt_count >= max_attempts)
+                & ProcessingJob.last_error.is_distinct_from(MODEL_WAIT_MESSAGE)
             ),
         ).with_for_update()
     )
     for job in jobs:
-        fail_or_retry(job, "Предыдущая попытка обработки прервалась.", max_attempts)
+        if job.last_error == MODEL_WAIT_MESSAGE:
+            postpone_for_model(job, 0)
+        else:
+            fail_or_retry(job, "Предыдущая попытка обработки прервалась.", max_attempts)

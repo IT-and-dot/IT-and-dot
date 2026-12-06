@@ -8,6 +8,7 @@ export type ProjectDocument = {
   uploaded_at: string;
   status: JobStatus | null;
   preparation_error: string | null;
+  waiting_for_model: boolean;
 };
 
 function endpoint(projectId: string): string {
