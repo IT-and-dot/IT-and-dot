@@ -66,4 +66,4 @@ class WorkerBackoff(TestCase):
             client = ChatCompletions()
             client.complete_json("Extract", "Example")
             client.complete_json("Explain", "Example", timeout=12)
-        self.assertEqual([call.kwargs["timeout"] for call in request.call_args_list], [65, 12])
+        self.assertEqual([call.kwargs["timeout"] for call in request.call_args_list], [120, 12])

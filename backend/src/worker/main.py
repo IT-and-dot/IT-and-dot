@@ -62,7 +62,7 @@ def run_attempt(attempt: Attempt, timeout: int, max_attempts: int) -> int:
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     max_attempts = int(os.getenv("WORKER_MAX_ATTEMPTS", "3"))
-    timeout = int(os.getenv("WORKER_TIMEOUT_SECONDS", "300"))
+    timeout = int(os.getenv("WORKER_TIMEOUT_SECONDS", "900"))
     if max_attempts < 1 or timeout < 1:
         raise ValueError("Worker timeout and attempt limit must be positive")
 

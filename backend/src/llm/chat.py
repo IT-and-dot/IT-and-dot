@@ -78,7 +78,7 @@ class ChatCompletions:
     ) -> str:
         if timeout is None:
             # Successful DeepSeek replies through this gateway can take more than 30 seconds.
-            timeout = 65 if self.base_url == ORGANIZER_API_URL and self.model == "deepseek-v4.1-flash" else 30
+            timeout = 120 if self.base_url == ORGANIZER_API_URL and self.model == "deepseek-v4.1-flash" else 30
         payload = {
             "model": self.model,
             "messages": [
